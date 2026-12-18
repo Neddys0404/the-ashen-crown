@@ -14,9 +14,16 @@ export class GameScene extends Phaser.Scene {
     for (const [dir, key, count] of [
       ['buildings', 'b', 12],
       ['flora', 't', 20],
+      ['landmarks', 'l', 16],
       ['props', 'p', 30],
       ['cast', 'c', 30],
       ['hero', 'h', 16],
+      ['villagers', 'v', 16],
+      ['watch', 'w', 16],
+      ['beasts', 'z', 16],
+      ['spirits', 's', 16],
+      ['sentinels', 'n', 16],
+      ['travellers', 'a', 16],
       ['tilesets', 'tile', 10],
     ] as const) {
       for (let i = 0; i < count; i++)

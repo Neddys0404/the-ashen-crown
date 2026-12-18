@@ -1,3 +1,4 @@
+import { chapters } from './chapters';
 import { chapter1Quests } from '../data/quests/chapter1Quests';
 
 export type Quest = { chapter: number; title: string; goal: string; targets: string[]; xp: number };
@@ -10,7 +11,7 @@ const quest = (chapter: number, title: string, goal: string, targets: string, xp
 });
 const opening = (i: number, goal: string, targets: string) =>
   quest(1, chapter1Quests[i].title, goal, targets, chapter1Quests[i].rewards?.experience ?? 50);
-export const story = [
+export const original = [
   opening(0, 'Help Henrik and meet the villagers', 'henrik crop maria tomas'),
   opening(1, 'Witness the levy in the square', 'levy'),
   opening(2, 'Find three clues and two witnesses', 'cart mask writ ana pip'),
@@ -18,7 +19,7 @@ export const story = [
   opening(3, 'Show the brand to Grandmother Edda', 'edda'),
   opening(4, 'Slip around the west side of the tax hall', 'window'),
   opening(4, 'Listen at the shutters', 'listen'),
-  opening(5, 'Evade the patrols and flee east', 'road1'),
+  opening(5, 'Escape east or northeast', 'road1'),
   quest(2, 'Where the Road Ends', 'Find the Blackthorn ranger', 'ranger'),
   quest(2, 'The Blind Hart', 'Free the Hart beneath Blackthorn', 'hart'),
   quest(2, 'A Debt of Leaves', 'Read the names at the autumn shrine', 'names'),
@@ -37,6 +38,12 @@ export const story = [
   quest(5, 'The Hollow Crown', 'Defeat the High Priest at the altar', 'priest', 250),
   quest(5, 'End of the Spiral', 'Sever the crown at the Hollow Altar', 'altar', 0),
 ];
+export const story = original.flatMap((q) => [
+  ...chapters
+    .filter((a) => a.before === q.targets[0])
+    .map((a) => quest(a.chapter, a.title, a.goal, a.scenes.map((v) => v[1]).join(' '), 55)),
+  q,
+]);
 export const lines: Record<string, string> = {
   henrik:
     'Another morning on your knees, Kael. Help me pull the last row before the King takes his share. Leave the little ones for seed.',
@@ -89,6 +96,8 @@ export const lines: Record<string, string> = {
   altar:
     'The last link shines in your palm. You can return the years to the people and leave the throne vacant, or bind your own life to the Spiral and keep watch over Eldoria.',
 };
+for (const a of chapters) for (const [, id, , , text] of a.scenes) lines[id] = text;
+lines.road1 = 'The patrols lose the trail at the treeline. The roads to Blackthorn and Copperleaf are open.';
 export const tiers = ['Awakening', 'Survival', 'Mastery', 'Shadow and Ember', 'Final Awakening'];
 export const seals = ['edda', 'hart', 'brass', 'captive', 'shade'];
 export const spells = [
@@ -98,3 +107,27 @@ export const spells = [
   ['3', 'Twin Eclipse', 'Spend 30 of each energy to burn nearby foes.'],
   ['4', 'End of the Spiral', 'Use the full Spiral at the freed Hollow Altar.'],
 ];
+
+// The order of each pair of investigations can be chosen in the journal.
+// Both roads converge at the same story milestone, keeping saves portable.
+export const crossroads = [
+  ['letter', 'fakebell', 'deserter'],
+  ['eastlock', 'bark', 'coil'],
+  ['rope', 'refuge', 'porter'],
+  ['powder', 'page', 'farewell'],
+].map((ids) => ids.map((id) => story.findIndex((q) => q.targets[0] === id)));
+export function stage(step: number, flags: Record<string, boolean>) {
+  for (const [a, b, c] of crossroads)
+    if (step >= a && step < c && flags['swap-' + a]) {
+      const offset = step - a;
+      return story[offset < c - b ? b + offset : a + offset - (c - b)];
+    }
+  return story[step];
+}
+export function fork(step: number, flags: Record<string, boolean>) {
+  const pair = crossroads.find(([a]) => a === step);
+  if (!pair) return;
+  const [a, b] = pair;
+  if ([story[a], story[b]].some((q) => q.targets.some((id) => flags[id]))) return;
+  return story[flags['swap-' + a] ? a : b];
+}

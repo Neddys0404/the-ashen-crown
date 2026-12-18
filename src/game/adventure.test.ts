@@ -1,8 +1,11 @@
 import { it, expect, beforeEach, vi } from 'vitest';
 import { Adventure } from './adventure';
 import { load, save, fresh } from '../systems/persistence/SaveSystem';
-import { open, dist } from './world';
-import { story } from './story';
+import { story, original, fork, crossroads, stage } from './story';
+import { tales, chronicles, progress, taleKey, questions } from './tales';
+import { open, dist, world, regions, roads, accessible, nextRoad, sites } from './world';
+import { floors } from './labyrinth';
+
 beforeEach(() => {
   const data = new Map<string, string>();
   vi.stubGlobal('localStorage', {
@@ -91,54 +94,69 @@ it('requires correct facing, manages stamina and blocks damage', () => {
   expect(g.s.hp).toBe(100);
   expect(g.s.bag.healing_draught).toBe(2);
 });
-it('runs the story through interaction, puzzle and combat inputs without changing quest state', () => {
-  const g = run(),
-    s = g.s;
-  const tick = (n: number) => {
-    for (let k = 0; k < n; k++) g.update(1 / 60, new Set());
-  };
-  for (let step = 0; step < 130; step++) {
-    if (g.panel === 'dialogue') g.show('');
-    const target = g.target!;
-    expect(target, s.map + ' ' + s.step).toBeDefined();
-    const id = target.id;
-    if (id === 'altar') {
-      g.interact(target);
-      expect(g.panel).toBe('choice');
-      expect(s.step).toBe(story.length - 1);
-      return;
-    }
-    if (id === 'hint') {
-      for (const n of g.map.boss === 'brass' ? [1, 0, 2] : [0, 2, 1]) {
-        g.navigate(g.objects.find((o) => o.id === 'bell' + n)!);
-        for (let j = 0; g.path.length && j < 1000; j++) tick(1);
-        g.interact();
+it.each(Array.from({ length: 2 ** crossroads.length }, (_, n) => n))(
+  'finishes the campaign using gameplay actions, alternate quest order %s',
+  (alternate) => {
+    const swapped = new Set<number>();
+    const g = run(),
+      s = g.s;
+    const tick = (n: number) => {
+      for (let k = 0; k < n; k++) g.update(1 / 60, new Set());
+    };
+    for (let step = 0; step < 350; step++) {
+      if (g.panel === 'dialogue') g.show('');
+      const branch = crossroads.findIndex(([a]) => a === s.step);
+      if (branch >= 0 && alternate & (1 << branch) && fork(s.step, s.flags) && !swapped.has(s.step)) {
+        g.changeRoad();
+        swapped.add(s.step);
+        expect(stage(s.step, load(0)!.flags)).toBe(g.quest);
       }
-      continue;
-    }
-    g.guide();
-    for (let j = 0; g.path.length && j < 1400; j++) tick(1);
-    expect(g.panel, s.map + ' ' + id).not.toBe('dead');
-    if (target.kind === 'battle') {
-      for (let n = 0; n < 60 && !s.flags[id]; n++) {
-        if (s.companion && n % 9 === 0) g.cast('r');
-        if (s.flags.captive) g.cast('3');
-        if (s.flags.brass) g.cast('2');
-        g.cast('q');
-        g.swing();
-        if (s.hp < 45) g.use('healing_draught');
-        tick(19);
+      const target = g.target!;
+      expect(target, s.map + ' ' + s.step).toBeDefined();
+      const id = target.id;
+      if (id === 'altar') {
+        g.interact(target);
+        expect(g.panel).toBe('choice');
+        expect(s.step).toBe(story.length - 1);
+        expect(swapped.size).toBe(crossroads.filter((_, i) => alternate & (1 << i)).length);
+        for (const q of story.slice(0, -1)) for (const id of q.targets) expect(s.flags[id], id).toBe(true);
+        return;
       }
-      expect(s.flags[id], id + ' defeated').toBe(true);
-    } else {
-      expect(g.nearby?.id, s.map + ' ' + id + ' @ ' + s.x + ',' + s.y).toBe(id);
-      if (id === 'sun') g.cast('r');
-      else if (id === 'frost') g.cast('2');
-      else g.interact();
+      if (id === 'hint') {
+        for (const n of g.map.boss === 'brass' ? [1, 0, 2] : [0, 2, 1]) {
+          g.navigate(g.objects.find((o) => o.id === 'bell' + n)!);
+          for (let j = 0; g.path.length && j < 1000; j++) tick(1);
+          g.interact();
+        }
+        continue;
+      }
+      g.guide();
+      for (let j = 0; g.path.length && j < 2600; j++) tick(1);
+      expect(g.panel, s.map + ' ' + id).not.toBe('dead');
+      if (target.kind === 'battle') {
+        for (let n = 0; n < 60 && !s.flags[id]; n++) {
+          if (s.companion && n % 9 === 0) g.cast('r');
+          if (s.flags.captive) g.cast('3');
+          if (s.flags.brass) g.cast('2');
+          g.cast('q');
+          g.swing();
+          if (s.hp < 45) g.use('healing_draught');
+          tick(19);
+        }
+        expect(s.flags[id], id + ' defeated').toBe(true);
+      } else {
+        expect(g.nearby?.id, s.map + ' ' + id + ' @ ' + s.x + ',' + s.y).toBe(id);
+        if (id === 'sun') g.cast('r');
+        else if (id.startsWith('cinder-') && target.kind === 'mechanism') {
+          g.cast('r');
+          g.interact();
+        } else if (id === 'frost' || (id.startsWith('captive-') && target.kind === 'mechanism')) g.cast('2');
+        else g.interact();
+      }
     }
-  }
-  throw Error('stalled at ' + s.map + ' ' + s.step);
-});
+    throw Error('stalled at ' + s.map + ' ' + s.step);
+  },
+);
 it('opens the Rootwater shortcut from the winch and restores it after loading', () => {
   const g = run();
   g.s.flags.hart = true;
@@ -177,4 +195,127 @@ it('reopens the same puzzle with the companion still holding the sun seal', () =
   copy.resetMap();
   expect(copy.held).toBe(true);
   expect(copy.s.companion).toEqual({ x: 9, y: 19 });
+});
+
+it('migrates every compact campaign milestone without replaying a completed quest', () => {
+  for (const [step, q] of original.entries()) {
+    const s = fresh();
+    s.version = 2;
+    s.step = step;
+    for (const done of original.slice(0, step)) for (const id of done.targets) s.flags[id] = true;
+    save(s, 1);
+    const copy = load(1)!;
+    expect(story[copy.step]).toBe(q);
+    expect(copy.flags).toEqual(s.flags);
+    expect(copy.version).toBe(3);
+  }
+});
+it('supports alternate routes from the village and avoids closed borders', () => {
+  const g = run(),
+    s = g.s;
+  expect(roads.length).toBeGreaterThan(regions.length);
+  for (const o of g.objects.filter((o) => o.to && world[o.to].region !== 0))
+    expect(accessible(g.map, o, s)).toBe(false);
+  s.flags.listen = true;
+  s.step = story.findIndex((q) => q.targets.includes('road1'));
+  const north = g.objects.find((o) => o.to === 'autumn')!;
+  g.interact(north);
+  expect(s.flags.road1).toBe(true);
+  expect(g.map.id).toBe('autumn');
+  expect(nextRoad(g.map, world.woods, s)?.to).toBe('woods');
+  expect(nextRoad(g.map, world.palace, s)).toBeUndefined();
+  for (const key of ['deserter', 'coil', 'shade']) s.flags[key] = true;
+  for (const a of regions)
+    for (const b of regions) if (a !== b) expect(nextRoad(world[a], world[b], s)?.to).toBeTruthy();
+});
+for (const [i, tale] of tales.entries())
+  it('walks the complete investigation and tests both choices in ' + tale.title, () => {
+    const g = run(),
+      s = g.s;
+    s.tracking = i;
+    g.go(regions[i]);
+    g.show('');
+    for (let n = 0; n < 8; n++) {
+      const target = g.target!;
+      expect(target).toBeDefined();
+      g.guide();
+      for (let t = 0; g.path.length && t < 2500; t++) g.update(1 / 60, new Set());
+      expect(g.nearby?.id, regions[i] + ' ' + target.id).toBe(target.id);
+      g.interact();
+      if (g.conversation === i) break;
+      g.show('');
+    }
+    expect(g.conversation).toBe(i);
+    expect(progress(s, i)).toBe(3);
+    g.checkpoint(1);
+    for (const branch of [0, 1]) {
+      const copy = run();
+      vi.spyOn(copy.score, 'start').mockImplementation(() => {});
+      copy.start(load(1)!);
+      const person = copy.objects.find((o) => o.id === taleKey(i, 0))!;
+      copy.interact(person);
+      const xp = copy.s.xp;
+      copy.answer(branch);
+      copy.answer(branch);
+      expect(copy.s.xp).toBe(xp + 100);
+      expect(copy.s.tracking).toBe(-1);
+      expect(chronicles(load(0)!)).toEqual([tale.choices[branch][2]]);
+    }
+  });
+it('offers two distinct follow-up conversations at every pivotal meeting', () => {
+  for (const [id, options] of Object.entries(questions)) {
+    for (const index of [0, 1]) {
+      const g = run();
+      g.s.step = story.findIndex((q) => q.targets.includes(id));
+      const o = Object.values(world)
+        .flatMap((m) => m.sites)
+        .find((o) => o.id === id)!;
+      g.interact(o);
+      g.answer(index);
+      expect(g.dialogue.text).toBe(options[index * 2 + 1]);
+      expect(load(0)?.flags['asked-' + id + '-' + index]).toBe(true);
+    }
+  }
+});
+it('keeps every on-duty resident on passable ground and animates a route', () => {
+  const s = fresh();
+  for (const m of Object.values(world)) {
+    const moving = new Set<string>();
+    for (let j = 0; j < 120; j++) {
+      s.time = j / 6;
+      for (const o of sites(m, s))
+        if (o.walking) {
+          expect(open(m, o.x, o.y, s), o.id + ' on ' + m.id).toBe(true);
+          moving.add(o.id);
+        }
+    }
+    for (const o of m.sites.filter((o) => ['talk', 'shop', 'inn', 'forge'].includes(o.kind ?? '')))
+      expect(moving.has(o.id), o.id).toBe(true);
+  }
+});
+it('rejects bypasses and distinguishes each outer dungeon mechanism', () => {
+  for (const id of Object.keys(floors)) {
+    const g = run();
+    g.s.step = story.findIndex((q) => q.targets.includes(id));
+    g.go(id + '-depths');
+    g.show('');
+    const use = (k: string) => {
+      g.interact(g.objects.find((o) => o.id === k));
+      g.show('');
+    };
+    use('descend');
+    expect(g.map.floor).toBe(id);
+    use(id + '-c');
+    if (id === 'hart') {
+      use('hart-b');
+      expect(g.s.flags['hart-c']).toBe(false);
+    }
+    if (id === 'brass') {
+      expect(g.s.flags['clear-brass']).toBeFalsy();
+      use('brass-a');
+      expect(g.s.flags['clear-brass']).toBe(true);
+    }
+    if (['coil', 'captive', 'cinder', 'priest'].includes(id)) expect(g.s.flags[id + '-c']).toBeFalsy();
+    if (id === 'shade') expect(g.nearby?.id).toBe('shade-a');
+  }
 });

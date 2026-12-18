@@ -1,15 +1,17 @@
-import { story, seals } from '../../game/story';
+import { story, seals, original } from '../../game/story';
 import { items } from '../../data/items/items';
 export type Point = { x: number; y: number };
 export function fresh() {
   return {
-    version: 2,
+    version: 3,
     timestamp: 0,
     map: 'fields',
     x: 18,
     y: 19,
     time: 0,
     step: 0,
+    tracking: -1,
+    focus: '',
     flags: {} as Record<string, boolean>,
     seen: {} as Record<string, number>,
     visited: ['fields'],
@@ -71,10 +73,10 @@ export function load(slot: number): Run | null {
     )
       return null;
     if (
-      data.version !== 2 ||
+      ![2, 3].includes(data.version) ||
       !Number.isInteger(data.step) ||
       data.step < 0 ||
-      data.step > story.length ||
+      data.step > (data.version === 2 ? original : story).length ||
       !Number.isFinite(data.x) ||
       !Number.isFinite(data.y) ||
       !items[data.weapon] ||
@@ -82,6 +84,11 @@ export function load(slot: number): Run | null {
       !Array.isArray(data.visited)
     )
       return null;
+    if (data.version === 2) {
+      // Resume at the same original milestone, preserving partially fulfilled tasks.
+      data.step = data.step === original.length ? story.length : story.indexOf(original[data.step]);
+      data.version = 3;
+    }
     return { ...fresh(), ...data };
   } catch {
     return null;

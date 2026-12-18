@@ -14,7 +14,16 @@ function pack(name, prefix, xs, ys, height, threshold) {
         y0 = ys[j - 1],
         y1 = ys[j];
       const pixel = (x, y) => (y * src.width + x) * 4;
-      const visible = (x, y) => src.data[pixel(x, y) + 3] >= threshold;
+      const visible = (x, y) => {
+        const at = pixel(x, y);
+        if (src.data[at + 3] < threshold) return false;
+        if (name !== 'props' || ![6, 9, 26].includes(index)) return true;
+        const [red, green, blue] = src.data.subarray(at, at + 3);
+        const white = Math.min(red, green, blue);
+        // The props were painted on a warm white matte. Remove the enclosed
+        // pockets under the roof and between fence rails as well as the rim.
+        return white <= 174 || Math.max(red, green, blue) - white >= 29;
+      };
       // Ignore scattered matte noise at the edges.
       let l = x1,
         r = x0,
@@ -54,6 +63,20 @@ pack('flora', 't', [0, 286, 565, 837, 1109, 1402], [0, 280, 556, 835, 1122], 96,
 pack('props', 'p', [0, 229, 459, 687, 907, 1134, 1374], [0, 221, 466, 702, 940, 1145], 64, 225);
 pack('cast', 'c', [0, 234, 453, 681, 904, 1135, 1374], [0, 231, 462, 684, 894, 1145], 80, 145);
 pack('hero', 'h', [0, 320, 625, 924, 1254], [0, 318, 618, 925, 1254], 48, 222);
+const quarters = [0, 313, 627, 940, 1254];
+pack('landmarks', 'l', quarters, quarters, 112, 210);
+for (const [name, prefix] of [
+  ['villagers', 'v'],
+  ['watch', 'w'],
+  ['travellers', 'a'],
+])
+  pack(name, prefix, quarters, quarters, 48, 205);
+pack('beasts', 'z', [0, 319, 639, 958, 1278], [0, 307, 615, 922, 1230], 48, 205);
+for (const [name, prefix] of [
+  ['spirits', 's'],
+  ['sentinels', 'n'],
+])
+  pack(name, prefix, [0, 328, 656, 984, 1312], [0, 300, 599, 899, 1199], 48, 205);
 // Four ground variants, worn road, deep water, cliff and stair treads per biome.
 const palettes = [
   ['83b653', 'dfb573', '379cac', '887358'],

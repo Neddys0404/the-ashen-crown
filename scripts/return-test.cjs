@@ -41,23 +41,38 @@ require('./browser.cjs')(async ({ page, shot, press, click, wait, state, modal, 
   for (const id of ['deep', 'lava', 'ice', 'desert', 'jungle', 'works', 'autumn', 'woods']) {
     await use('to-' + id);
     assert.equal((await state()).map, id);
+    await walk(
+      'stone' +
+        ['fields', 'woods', 'autumn', 'works', 'jungle', 'desert', 'ice', 'lava', 'deep', 'palace'].indexOf(
+          id,
+        ),
+    );
+    await shot(id);
     if (id === 'jungle') {
       await walk('door-coil');
       await shot('temple');
     }
-    if (id === 'woods') await shot('reverse');
+    if (id === 'woods') {
+      await shot('reverse');
+      await use('path-hartfen');
+      await shot('hartfen');
+      await use('to-copper');
+      await shot('copper');
+      await use('to-hartfen');
+      await use('exit');
+      await use('door-hart');
+      await walk('hart-c');
+      await shot('hart-depths');
+      await use('exit');
+    }
   }
   await use('ranger');
-  for (const [k, ms] of [
-    ['s', 1200],
-    ['d', 215],
-    ['s', 1220],
-  ]) {
-    await page.keyboard.down(k);
-    await delay(ms);
-    await page.keyboard.up(k);
-    if (ms === 1200) await press('3');
-  }
+  await press('m');
+  await click('open/local');
+  const chart = await page.$eval('.chart', (el) => el.getBoundingClientRect().toJSON());
+  await page.mouse.click(chart.x + (chart.width * 15.5) / 88, chart.y + (chart.height * 31.5) / 62);
+  await delay(180);
+  await wait(() => document.querySelector('#hud').dataset.walking === 'false');
   await shot('trail');
   await use('root-door');
   await shot('passage');
@@ -69,6 +84,10 @@ require('./browser.cjs')(async ({ page, shot, press, click, wait, state, modal, 
   assert.equal((await state()).map, 'woods');
   await use('to-fields');
   assert.equal((await state()).map, 'fields');
+  await use('path-reedbank');
+  await shot('reedbank');
+  await use('mill-stair');
+  await shot('cistern');
   console.log('Every reverse connection, both waystone trips and hidden passage verified');
 }).catch((e) => {
   console.error(e);

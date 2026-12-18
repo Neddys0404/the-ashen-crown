@@ -1,12 +1,13 @@
+import { questions, tales, progress, chronicles } from './tales';
 import { Adventure, cost, type Panel } from './adventure';
-import { dist, grid, regions, titles, world, trials } from './world';
+import { open, dist, grid, gates, roads, nextRoad, regions, titles, world, trials } from './world';
 import { fresh, level, load, maxHP, tier, save as saveSlot } from '../systems/persistence/SaveSystem';
 import { items } from '../data/items/items';
-import { story, tiers, spells, lines } from './story';
+import { stage, fork, story, tiers, spells, lines } from './story';
 const sprite = (key: string) =>
   key
     ? '<img alt="" src="/assets/' +
-      ({ c: 'cast', p: 'props', b: 'buildings', t: 'flora' }[key[0]] || 'props') +
+      ({ c: 'cast', p: 'props', b: 'buildings', t: 'flora', l: 'landmarks' }[key[0]] || 'props') +
       '/' +
       key +
       '.png">'
@@ -37,6 +38,98 @@ const preference = () => {
 };
 const credits =
   '<p>Created for The Ashen Crown</p><p>Original pixel art created with OpenAI image generation<br>Procedural music and sound design with Web Audio</p><p>Phaser 3 · TypeScript · Vite<br>Cinzel · Alegreya · Pixelify Sans</p>';
+function chart(g: Adventure) {
+  const m = g.map,
+    s = g.s;
+  const shown = g.objects.filter((o) =>
+    o.kind === 'secret'
+      ? s.flags.sluiceOpen || dist(o, s) < 6
+      : o.kind !== 'loot' || s.flags[o.id] || dist(o, s) < 8 || (m.boss && s.flags[m.boss]),
+  );
+  const colors = [
+    '#63814b',
+    '#3c6946',
+    '#996c3b',
+    '#826354',
+    '#387c55',
+    '#ce914d',
+    '#a4cbe5',
+    '#583846',
+    '#473471',
+    '#76815d',
+  ];
+  const layers = ['', '', '', ''];
+  for (let y = 0; y < m.h; y++)
+    for (let x = 0; x < m.w; x++) {
+      let n = m.ground[y * m.w + x];
+      if (n !== 2 && !open(m, x, y, s)) n = 3;
+      if (n) layers[n] += 'M' + x + ' ' + y + 'h1v1h-1z';
+    }
+  const target = g.target?.id;
+  const marks = shown.map((o, i) => {
+    const color =
+      o.id === target
+        ? '#ffd645'
+        : o.to
+          ? '#fff0bc'
+          : o.id.startsWith('tale-')
+            ? '#7afdff'
+            : o.kind === 'stone'
+              ? '#65bfff'
+              : '#f4c594';
+    return (
+      '<button class="pin" style="left:' +
+      ((o.x + 0.5) / m.w) * 100 +
+      '%;top:' +
+      ((o.y + 0.5) / m.h) * 100 +
+      '%;background:' +
+      color +
+      '" title="' +
+      o.name +
+      '" data-act="pin/' +
+      o.id +
+      '">' +
+      (i + 1) +
+      '</button>'
+    );
+  });
+  return (
+    '<div class="survey"><div class="chart" style="background:' +
+    (m.room || m.boss ? '#796271' : colors[m.region]) +
+    '">' +
+    '<svg viewBox="0 0 ' +
+    m.w +
+    ' ' +
+    m.h +
+    '" shape-rendering="crispEdges">' +
+    layers
+      .map((d, i) =>
+        d
+          ? '<path fill="' +
+            ['', '#d8ac75', m.region === 7 ? '#e6542a' : '#347da0', '#20212e88'][i] +
+            '" d="' +
+            d +
+            '"/>'
+          : '',
+      )
+      .join('') +
+    '</svg>' +
+    marks.join('') +
+    '<i title="Kael" style="left:' +
+    ((s.x + 0.5) / m.w) * 100 +
+    '%;top:' +
+    ((s.y + 0.5) / m.h) * 100 +
+    '%"></i></div>' +
+    '<div class="locations">' +
+    shown
+      .map((o, i) =>
+        button('walk/' + o.id, i + 1 + '　' + o.name + ' <small>· ' + Math.round(dist(s, o)) + '</small>'),
+      )
+      .join('') +
+    '</div></div><small>◆ Kael　 ·　 Gold marks your trail　 ·　 Blue marks local stories</small>'
+  );
+}
+
 export class Interface {
   layer = document.querySelector<HTMLElement>('#overlay')!;
   hud = document.querySelector<HTMLElement>('#hud')!;
@@ -61,7 +154,17 @@ export class Interface {
       if (!g.panel) g.show('pause');
     });
     document.addEventListener('click', (e) => {
+      const chart = (e.target as HTMLElement).closest('.chart');
       const b = (e.target as HTMLElement).closest('button');
+      if (chart && !b && g.panel === 'local') {
+        const bounds = chart.getBoundingClientRect();
+        const x = Math.floor(((e.clientX - bounds.left) * g.map.w) / bounds.width);
+        const y = Math.floor(((e.clientY - bounds.top) * g.map.h) / bounds.height);
+        g.selected = '';
+        g.show('');
+        g.walk({ x, y }, 1.25);
+        return;
+      }
       if (b?.dataset.act && !b.disabled) this.act(b.dataset.act);
     });
     this.layer.oninput = (e) => {
@@ -95,7 +198,8 @@ export class Interface {
       return;
     }
     if (g.panel === 'dialogue') {
-      if (['e', 'enter', ' '].includes(k)) this.act('close');
+      if (k === '1' || k === '2') g.answer(Number(k) - 1);
+      else if (g.conversation < 0 && ['e', 'enter', ' '].includes(k)) this.act('close');
       return;
     }
     if (g.panel === 'ending') {
@@ -190,6 +294,15 @@ export class Interface {
       case 'sell':
         g.trade(b, a === 'buy');
         break;
+      case 'plot': {
+        const route = nextRoad(g.map, world[b], s);
+        if (g.map.id === b) g.show('local');
+        else if (route) {
+          g.show('');
+          g.navigate(route);
+        }
+        break;
+      }
       case 'travel':
         if (s.stones.includes(b)) g.go(b, true);
         break;
@@ -206,12 +319,27 @@ export class Interface {
         g.advance('altar');
         g.show('ending');
         break;
+      case 'pin':
       case 'walk': {
         const target = g.objects.find((o) => o.id === b);
         g.show('');
         if (target) g.navigate(target);
         break;
       }
+      case 'answer':
+        g.answer(n);
+        break;
+      case 'swap':
+        g.changeRoad();
+        this.render();
+        break;
+      case 'focus':
+      case 'track':
+        s.tracking = a === 'track' ? n : -1;
+        s.focus = a === 'focus' ? b : '';
+        g.show('');
+        g.guide();
+        break;
       case 'follow':
         g.show('');
         g.guide();
@@ -267,16 +395,23 @@ export class Interface {
           button('title', 'Return to Title') +
           '</nav>';
         break;
-      case 'dialogue':
+      case 'dialogue': {
+        const t = tales[g.conversation],
+          inquiry = questions[g.inquiry];
+        const options = t ? t.choices.map((c) => c[0]) : inquiry ? [inquiry[0], inquiry[2]] : [];
         this.layer.innerHTML =
-          '<button class="speech panel" data-act="close">' +
+          '<section class="speech panel">' +
           sprite(g.dialogue.sprite) +
           '<div><strong>' +
           g.dialogue.name +
           '</strong><p>' +
           g.dialogue.text +
-          '</p><small>E &nbsp; Continue &nbsp; ◆</small></div></button>';
+          '</p>' +
+          options.map((text, i) => button('answer/' + i, i + 1 + ' · ' + text)).join('') +
+          (t ? '' : button('close', 'E　Continue　◆')) +
+          '</div></section>';
         return;
+      }
       case 'dead':
         title = 'You Died';
         html =
@@ -393,47 +528,65 @@ export class Interface {
             )
             .join('') + '<p>R · Ember Guard grants three seconds of protection with Lyssara.</p>';
         break;
-      case 'journal':
+      case 'journal': {
         title = q.title;
         label = 'Chapter ' + q.chapter + ' · Quest journal';
+        const alternative = fork(s.step, s.flags);
         html =
           '<p>' +
           q.goal +
           '</p>' +
+          (alternative ? button('swap', 'Take the other road first · ' + alternative.title) : '') +
           q.targets
-            .map(
-              (id) =>
-                '<p class="line">' +
-                (s.flags[id] ? '✓ ' : '◇ ') +
-                (Object.values(world)
-                  .flatMap((a) => a.sites)
-                  .find((a) => a.id === id)?.name || trials[id]?.foe) +
-                '</p>',
-            )
+            .map((id) => {
+              const map = Object.values(world).find(
+                (a) => a.boss === id || a.sites.some((o) => o.id === id),
+              )!;
+              const name = map.sites.find((o) => o.id === id)?.name ?? trials[id]?.foe;
+              return button(
+                'focus/' + id,
+                (s.flags[id] ? '✓ ' : id === g.objective ? '◆ ' : '◇ ') + name + ' · ' + map.name,
+                !!s.flags[id],
+              );
+            })
             .join('') +
-          button('follow', 'G · Follow the trail') +
+          button('focus/', 'Follow the main story') +
+          '<h3>Local stories · ' +
+          chronicles(s).length +
+          ' / 10</h3>' +
+          tales
+            .map((t, i) => {
+              if (!s.visited.includes(regions[i])) return '';
+              const n = progress(s, i);
+              const action = [t.speaker, t.lead[0], t.evidence[0], 'Return to ' + t.speaker, 'Complete'][n];
+              return button(
+                'track/' + i,
+                (n === 4 ? '✓ ' : s.tracking === i ? '◆ ' : '◇ ') +
+                  t.title +
+                  ' · ' +
+                  titles[i] +
+                  '<small>' +
+                  action +
+                  '</small>',
+                n === 4,
+              );
+            })
+            .join('') +
           '<h3>Recent events</h3>' +
           story
             .slice(0, s.step)
-            .slice(-2)
+            .map((_, n) => stage(n, s.flags))
+            .filter((q) => s.flags[q.targets[0]])
+            .slice(-3)
             .reverse()
             .map((q) => '<p><b>' + q.title + '</b><br>' + lines[q.targets[q.targets.length - 1]] + '</p>')
             .join('');
         break;
+      }
       case 'local':
         title = g.map.name;
-        label = 'Local paths · Choose a destination to walk there';
-        html =
-          '<div class="routes">' +
-          g.objects
-            .filter((o) =>
-              o.kind === 'secret'
-                ? s.flags.sluiceOpen || dist(o, s) < 6
-                : o.kind !== 'loot' || s.flags[o.id] || dist(o, s) < 8 || (g.map.boss && s.flags[g.map.boss]),
-            )
-            .map((o) => button('walk/' + o.id, o.name + ' <small>· ' + Math.round(dist(s, o)) + '</small>'))
-            .join('') +
-          '</div>';
+        label = 'Local paths · Click the terrain or choose a destination';
+        html = chart(g);
         break;
       case 'atlas':
       case 'travel':
@@ -441,7 +594,24 @@ export class Interface {
         label = s.visited.filter((id) => regions.includes(id)).length + ' / 10 regions explored';
         html =
           (p === 'atlas' ? button('open/local', 'Local paths · ' + g.map.name) : '') +
-          '<div class="mapgrid">' +
+          '<div class="mapgrid"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
+          roads
+            .map(
+              ([a, b]) =>
+                '<line x1="' +
+                grid[a][0] +
+                '" y1="' +
+                grid[a][1] +
+                '" x2="' +
+                grid[b][0] +
+                '" y2="' +
+                grid[b][1] +
+                '" stroke="' +
+                ([a, b].every((n) => !gates[n] || s.flags[gates[n]]) ? '#f1bd68' : '#787081') +
+                '"/>',
+            )
+            .join('') +
+          '</svg>' +
           regions
             .map((id, i) => {
               const [x, y] = grid[i],
@@ -449,32 +619,29 @@ export class Interface {
                 here = g.map.region === i,
                 stone = s.stones.includes(id);
               return (
-                '<div style="grid-column:' +
-                (x + 1) +
-                ';grid-row:' +
-                (y + 1) +
-                '" class="' +
+                '<div style="left:' +
+                x +
+                '%;top:' +
+                y +
+                '%" class="' +
                 (here ? 'here' : seen ? 'seen' : '') +
                 '">' +
-                (i < 9
-                  ? '<i class="link ' +
-                    (grid[i + 1][1] !== y ? 'north' : grid[i + 1][0] > x ? 'east' : 'west') +
-                    '"></i>'
-                  : '') +
                 button(
-                  'travel/' + id,
-                  sprite('t' + [0, 1, 6, 2, 9, 10, 12, 16, 17, 19][i]) +
+                  p === 'travel' ? 'travel/' + id : 'plot/' + id,
+                  sprite('l' + [0, 1, 4, 8, 6, 9, 10, 12, 14, 15][i]) +
                     (here ? '◆ ' : '') +
                     titles[i] +
                     (stone ? ' ✦' : ''),
-                  p !== 'travel' || !stone || here,
+                  p === 'travel' ? !stone || here : !!gates[i] && !s.flags[gates[i]],
                 ) +
                 '</div>'
               );
             })
             .join('') +
           '</div><p>◆ Current region　 ✦ Attuned waystone　 ·　 ' +
-          (p === 'atlas' ? 'Visit a waystone to travel.' : 'Choose a lit stone to travel.') +
+          (p === 'atlas'
+            ? 'Select a region to walk to its next crossing.'
+            : 'Choose a lit stone to travel.') +
           '</p>';
         break;
       case 'shop':
@@ -538,7 +705,11 @@ export class Interface {
           (s.ending === 'free'
             ? 'You open your hand. Across Eldoria, years fall like warm rain. In the fields, Ana and her daughter plant the smallest turnips for seed. Lyssara lays the broken crown beside the well. No one comes to collect.'
             : 'You take the years into yourself. In every town the clocks start again. Each winter Lyssara climbs Sunspire to tell you how the harvest went. Each spring one more strand of your hair turns silver.') +
-          '</p><h3>Credits</h3>' +
+          '</p>' +
+          chronicles(s)
+            .map((line) => '<p>' + line + '</p>')
+            .join('') +
+          '<h3>Credits</h3>' +
           credits +
           button('title', 'Return to title');
         break;
@@ -565,7 +736,13 @@ export class Interface {
       boss = g.enemies.find((e) => e.boss && dist(e, s) < 9 && s.flags['open-' + g.map.id]);
     const prompt = o
       ? '<div class="prompt">' +
-        key(o.kind === 'sun' ? 'R' : o.id === 'frost' ? '2' : 'E') +
+        key(
+          o.kind === 'sun'
+            ? 'R'
+            : o.id === 'frost' || (g.map.floor === 'captive' && o.kind === 'mechanism')
+              ? '2'
+              : 'E',
+        ) +
         ' ' +
         o.name +
         '</div>'
@@ -602,17 +779,24 @@ export class Interface {
       '<button class="quest box" data-act="follow"><small>Chapter ' +
       q.chapter +
       '　·　' +
-      q.title +
+      (g.tracked?.title ?? q.title) +
       '</small><b>' +
-      q.goal +
+      (g.tracked
+        ? [
+            'Meet ' + g.tracked.speaker,
+            g.tracked.lead[0],
+            g.tracked.evidence[0],
+            'Return to ' + g.tracked.speaker,
+          ][progress(s, s.tracking)]
+        : q.goal) +
       '</b><span>' +
       key('G') +
       ' ' +
       (target?.name || 'Follow trail') +
       '　' +
-      q.targets.filter((id) => s.flags[id]).length +
+      (g.tracked ? progress(s, s.tracking) : q.targets.filter((id) => s.flags[id]).length) +
       '/' +
-      q.targets.length +
+      (g.tracked ? 4 : q.targets.length) +
       '</span></button>' +
       (boss
         ? '<div class="boss box">' +

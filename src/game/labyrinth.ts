@@ -1,0 +1,141 @@
+export type Floor = {
+  name: string;
+  hint: string;
+  layout: string[];
+  fixtures: string[];
+  sprite: string;
+  mural: string;
+  order: string;
+};
+// A letter marks a chamber centre. Each cell spans four walkable tiles.
+// S and X are the two stairs, $ is an optional cache, ! a pulsing hazard.
+export const floors: Record<string, Floor> = {
+  hart: {
+    name: 'The Buried Grove',
+    hint: 'Wake the roots, then the bough, then the fruit. A false offering puts the grove back to sleep.',
+    sprite: 'p5',
+    mural: 'l0',
+    fixtures: ['Hollow bough', 'Red fruit', 'Sleeping roots'],
+    order: 'cab',
+    layout: [
+      '##...X...##',
+      '#..##.##..#',
+      '#b.#...#.$#',
+      '##...#...##',
+      '...##a##...',
+      '.#....!..#.',
+      'c###.#.###.',
+      '...!.#.....',
+      '##...S...##',
+    ],
+  },
+  brass: {
+    name: 'The Governor’s Teeth',
+    hint: 'Light all three dynamos. Iron also switches copper. Copper also switches tin. Tin is isolated. Work down the line.',
+    sprite: 'p19',
+    mural: 'p18',
+    fixtures: ['Iron dynamo', 'Copper dynamo', 'Tin dynamo'],
+    order: 'abc',
+    layout: [
+      'a....#....X',
+      '.###.#.###.',
+      '.#...!.#.#.',
+      '.!.###...!.',
+      '##b#.$.#.##',
+      '...#.###...',
+      '.###...###.',
+      'S....#....c',
+    ],
+  },
+  coil: {
+    name: 'The Drowned Choir',
+    hint: 'Turn both river wheels, then sing at the confluence. Each wheel stills the current on its bank.',
+    sprite: 'p10',
+    mural: 'l5',
+    fixtures: ['West wheel', 'East wheel', 'Confluence'],
+    order: 'abc',
+    layout: [
+      '....#X#....',
+      '.##...!.##.',
+      'a.#.#c#.#.b',
+      '#!..#.#..!#',
+      '...##.##...',
+      '.#...$...#.',
+      '.###...###.',
+      '....#S#....',
+    ],
+  },
+  captive: {
+    name: 'The Glass Vein',
+    hint: 'Stand beside each of the three cells and cast Fracture [2] to free the prisoners. Watch for ice vents.',
+    sprite: 'l11',
+    mural: 't14',
+    fixtures: ['Cradle cell', 'Chain cell', 'Choir cell'],
+    order: 'abc',
+    layout: [
+      'S..#...#..a',
+      '##.#.#.#.##',
+      '...!.#.!...',
+      '.###...###.',
+      '.#b..#..$#.',
+      '.#.#####.#.',
+      '...!...!...',
+      '##.#.#.#.##',
+      'c..#...#..X',
+    ],
+  },
+  cinder: {
+    name: 'The Breathing Kiln',
+    hint: 'Raise Ember Guard [R] beside each flue and close it [E] before the shield fades. Each shut flue cools the kiln.',
+    sprite: 'p18',
+    mural: 'l12',
+    fixtures: ['First flue', 'Blast flue', 'Crown flue'],
+    order: 'abc',
+    layout: [
+      '...a..#...$',
+      '.###.!#.##.',
+      '.#...#..#..',
+      '.!.#...#.!c',
+      '##.##b##.##',
+      'S..!...!...',
+      '##.#####.##',
+      '...#...#..X',
+    ],
+  },
+  shade: {
+    name: 'Mirrorwater',
+    hint: 'The glass sends you to its twin. Collect three memories and step through the last reflection.',
+    sprite: 't17',
+    mural: 'l14',
+    fixtures: ['First breath', 'First loss', 'Last word'],
+    order: 'abc',
+    layout: [
+      '....#X#...b',
+      '.##.#.#.##.',
+      '.#..!...#..',
+      'a..##.##..#',
+      '##..#c#...$',
+      '...#...##.#',
+      '.#...#....#',
+      'S..#...##..',
+    ],
+  },
+  priest: {
+    name: 'The Court of Oaths',
+    hint: 'Defeat each oathkeeper before breaking their standard. The watch will follow the fallen banners.',
+    sprite: 'p28',
+    mural: 'p23',
+    fixtures: ['Oath of coin', 'Oath of blood', 'Oath of silence'],
+    order: 'abc',
+    layout: [
+      'a...#X#...b',
+      '.##.....##.',
+      '.#..#c#..#.',
+      '.!..#.#..!.',
+      '##.##.##.##',
+      '$..#...#...',
+      '.#...!...#.',
+      '...##S##...',
+    ],
+  },
+};

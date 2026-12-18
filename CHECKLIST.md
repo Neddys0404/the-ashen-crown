@@ -4,3 +4,7 @@
 - [x] Play through the five chapters including magic, puzzles and boss fights.
 - [x] Check HUD, equipment, merchants, sound, settings and saves.
 - [x] Inspect browser captures and verify the production build and tests.
+- [x] Verify the village walk cycles, prop transparency and turnip beds in Chromium.
+- [x] Exercise the radial roads, settlement footpaths and both ends of Rootwater.
+- [x] Check all 16 investigation orders, 20 local story outcomes and version 2 save migration.
+- [x] Play all seven outer floors, guardian chambers and both epilogues.

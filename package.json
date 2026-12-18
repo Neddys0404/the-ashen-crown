@@ -8,7 +8,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest",
-    "assets": "node scripts/assets.cjs",
+    "assets": "node scripts/assets.cjs && node scripts/check-assets.cjs",
     "test:browser": "node scripts/screenshot.cjs"
   },
   "dependencies": {

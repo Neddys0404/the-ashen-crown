@@ -1,7 +1,13 @@
+import { tales, taleKey } from './tales';
+import { floors } from './labyrinth';
+import { chapters, type Scene } from './chapters';
+import { stage } from './story';
 import type { Point, Run } from '../systems/persistence/SaveSystem';
 export type XY = [number, number];
 export type Prop = Point & { sprite: string; size: number; wide?: number; deep?: number; flat?: boolean };
 export type Site = Point & {
+  walking?: boolean;
+  left?: boolean;
   id: string;
   name: string;
   sprite: string;
@@ -28,6 +34,8 @@ export type Area = {
   ground: Uint8Array;
   room?: string;
   boss?: string;
+  floor?: string;
+  hazards?: Point[];
   entry: XY;
 };
 export const regions = [
@@ -54,28 +62,49 @@ export const titles = [
   'Underdark',
   'Sunspire Palace',
 ];
+// Coordinates on the atlas, also used to orient signposts on the walkable maps.
 export const grid: XY[] = [
-  [0, 2],
-  [1, 2],
-  [2, 2],
-  [3, 2],
-  [3, 1],
-  [2, 1],
-  [1, 1],
+  [50, 50],
+  [87, 47],
+  [76, 22],
+  [51, 10],
+  [25, 20],
+  [12, 47],
+  [20, 74],
+  [41, 89],
+  [66, 86],
+  [85, 71],
+];
+export const roads: XY[] = [
   [0, 1],
-  [0, 0],
-  [1, 0],
+  [1, 2],
+  [2, 3],
+  [3, 4],
+  [4, 5],
+  [5, 6],
+  [6, 7],
+  [7, 8],
+  [8, 9],
+  [9, 1],
+  [0, 2],
+  [0, 3],
+  [0, 4],
+  [0, 5],
+  [0, 6],
+  [0, 7],
+  [0, 8],
+  [0, 9],
 ];
 export const gates = [
   '',
   'listen',
-  'hart',
+  'listen',
   'deserter',
-  'brass',
+  'deserter',
   'coil',
-  'scribe',
-  'captive',
-  'cinder',
+  'coil',
+  'coil',
+  'coil',
   'shade',
 ];
 export const world: Record<string, Area> = {};
@@ -548,24 +577,76 @@ const designs: Design[] = [
   },
 ];
 export const forests = designs.map((d) => d.skins);
-function edge(i: number, j: number): XY {
-  const [x, y] = grid[i],
-    [a, b] = grid[j];
-  return [a < x ? 2 : a > x ? 61 : 32, b < y ? 2 : b > y ? 39 : 20];
-}
 regions.forEach((id, i) => {
-  const m = area(id, titles[i], i),
+  const m = area(id, titles[i], i, 88, 62),
     d = designs[i];
-  m.water = d.river;
-  m.bridges = d.cross;
-  m.ponds = d.pond;
-  m.roads = [d.road];
-  m.entry = i ? edge(i, i - 1) : [18, 19];
-  if (i) link(m, regions[i - 1], ...m.entry, titles[i - 1]);
-  if (i < 9) link(m, regions[i + 1], ...edge(i, i + 1), titles[i + 1], 'road' + (i + 1));
+  const last = d.river[d.river.length - 1]?.[0] ?? 30;
+  m.water = d.river.length ? [...d.river, [last + (i % 2 ? 6 : -4), 49], [last + 2, 61]] : [];
+  m.bridges = d.river.length ? [...d.cross, 49] : [];
+  m.ponds = [...d.pond, [71, 30 + (i % 4) * 2, 5 + (i % 3), 4], [45 + (i % 4) * 3, 54, 4, 2.5]];
+  m.roads = [
+    d.road,
+    [
+      [9, 18],
+      [8, 33],
+      [14, 47],
+      [d.river.length ? river(m, 49) : 30, 49],
+      [44, 47],
+      [61, 51],
+      [75, 46],
+      [81, 32],
+      [77, 21],
+      [70, 12],
+      [57, 15],
+    ],
+    [
+      [17, 48],
+      [12, 54],
+      [8, 44],
+      [8, 34],
+    ],
+    [
+      [44, 47],
+      [49, 40],
+      [60, 37],
+      [62, 25],
+      [60, 19],
+    ],
+    [
+      [60, 37],
+      [64, 42],
+      [75, 46],
+    ],
+  ];
+  m.entry = [18, 19];
   site(m, 'stone' + i, 'Waystone', ...d.stone, 'p9', 36, 'stone');
   chest(m, ...d.cache);
 });
+// A physical return sign exists on both banks of every connection.
+for (const [a, b] of roads)
+  for (const [i, j] of [
+    [a, b],
+    [b, a],
+  ]) {
+    const m = world[regions[i]],
+      [u, v] = grid[i],
+      [x, y] = grid[j];
+    const dx = x - u,
+      dy = y - v,
+      scale = Math.max(Math.abs(dx) / 41, Math.abs(dy) / 28);
+    let tx = Math.round(44 + dx / scale),
+      ty = Math.round(31 + dy / scale);
+    while (water(m, tx, ty) < 1.6 || m.sites.some((o) => dist(o, { x: tx, y: ty }) < 4)) {
+      if (ty <= 4 || ty >= 57) tx += tx < 44 ? -1 : 1;
+      else ty += ty < 31 ? -1 : 1;
+    }
+    if (i === j + 1) m.entry = [tx, ty];
+    link(m, regions[j], tx, ty, titles[j], j === i + 1 ? 'road' + j : 'to-' + regions[j]);
+    const near = m.roads
+      .flat()
+      .reduce((p, q) => (dist(pos(p), { x: tx, y: ty }) < dist(pos(q), { x: tx, y: ty }) ? p : q));
+    m.roads.push([near, [(near[0] + tx) / 2 + 1, (near[1] + ty) / 2 - 1], [tx, ty]]);
+  }
 const { fields: f, woods, autumn, works, jungle, desert, ice, lava, deep, palace } = world;
 room(
   f,
@@ -855,14 +936,49 @@ export const trials: Record<
     require: 'captain',
   },
 };
+function outerFloor(parent: Area, vault: Area, id: string) {
+  const f = floors[id],
+    m = area(id + '-depths', f.name, parent.region, f.layout[0].length * 4 + 2, f.layout.length * 4 + 2);
+  m.room = 'cavern';
+  m.floor = id;
+  m.hazards = [];
+  for (const [j, row] of f.layout.entries())
+    for (const [i, k] of [...row].entries()) {
+      const x = i * 4 + 3,
+        y = j * 4 + 3;
+      if (k === '#') {
+        for (let a = -2; a < 2; a++) for (let b = -2; b < 2; b++) prop(m, 'wall', x + a, y + b, 27, 1);
+        if ((i + j) % 3 === 0) prop(m, f.mural, x, y, 54);
+      } else if (k === 'S') {
+        m.entry = [x, y];
+        site(m, 'exit', parent.name, x, y, 'stairs', 32, 'portal', '', parent.id);
+      } else if (k === 'X') site(m, 'descend', vault.name, x, y, 'stairs', 32, 'portal', '', vault.id);
+      else if (k === '$') chest(m, x, y);
+      else if (k === '!') m.hazards.push({ x, y });
+      else if ('abc'.includes(k)) {
+        const index = 'abc'.indexOf(k);
+        site(m, id + '-' + k, f.fixtures[index], x, y, f.sprite, 43, 'mechanism', f.hint);
+        m.foes.push({
+          x: x - 1,
+          y,
+          id: id + '-keeper-' + k,
+          name: id === 'priest' ? 'Oathkeeper' : 'Sentinel',
+          skin: [14, 16, 17, 19, 20, 21, 22][Object.keys(floors).indexOf(id)],
+        });
+      } else if ((i * 7 + j * 3) % 13 === 1) prop(m, 'p11', x + 1, y - 1, 33, 1);
+    }
+  return m;
+}
+
 function dungeon(m: Area, id: string, name: string, x: number, y: number, b: number) {
   const t = trials[id],
     r = area(id + '-vault', name, m.region, 32, 27);
   r.boss = id;
+  const approach = outerFloor(m, r, id);
   r.entry = [16, 24];
-  site(m, 'door-' + id, name, x, y, 'b' + b, b === 11 ? 174 : 114, 'door', '', r.id);
+  site(m, 'door-' + id, name, x, y, 'b' + b, b === 11 ? 174 : 114, 'door', '', approach.id);
   wall(m, x - 2, y - 3, 5, 3);
-  site(r, 'exit', 'Leave ' + name, 16, 25, 'stairs', 36, 'portal', '', m.id);
+  site(r, 'exit', 'Leave ' + name, 16, 25, 'stairs', 36, 'portal', '', approach.id);
   for (let x = 1; x < 31; x++) if (x < 15 || x > 17) prop(r, 'wall', x, 13, 36, 1);
   site(r, 'gate', 'Sealed passage', 16, 13, 'gate', 52, 'gate', t.lock);
   site(r, 'hint', 'Inscription', 13, 22, 'p29', 24, 'read', t.lock);
@@ -1039,6 +1155,196 @@ for (let [x, y] of [
   prop(passage, 't18', x, y, 48, 1);
 chest(passage, 26, 14);
 passage.foes.push({ id: 'cave-spider', skin: 14, name: 'Root spider', x: 12, y: 6 });
+// Outlying settlements. River, bridge and approach positions follow local terrain.
+export const districts: [string, string, number, number, number, number][] = [
+  ['reedbank', 'Reedbank Mill', 24, 35, 16, 38],
+  ['hartfen', 'Hartfen Marsh', 38, 24, 10, 32],
+  ['copper', 'Copperleaf Heights', 19, 28, 18, 42],
+  ['spindle', 'Spindle Yards', 43, 31, 11, 29],
+  ['canopy', 'The Hanging Gardens', 31, 23, 21, 38],
+  ['salt', 'Saltpan Crossing', 15, 37, 13, 34],
+  ['whiteout', 'Whiteout Pass', 39, 44, 16, 31],
+  ['caldera', 'The Red Caldera', 21, 26, 12, 41],
+  ['hush', 'The Hushed Grotto', 35, 20, 19, 35],
+  ['lanterns', 'Lantern Ward', 27, 39, 11, 40],
+];
+const arches = [1, 1, 1, 8, 5, 8, 11, 12, 15, 1];
+const vegetation = [0, 0, 4, 3, 6, 9, 10, 12, 14, 3];
+const terrain = [3, 3, 4, 9, 7, 9, 11, 13, 14, 3];
+const sign = (m: Area, id: string, name: string, x: number, y: number, to: string, art: number) => {
+  site(m, id, name, x, y, 'l' + art, 90, 'pass', '', to);
+  for (const dx of [-2, 2]) wall(m, x + dx, y - 1, 1, 2);
+};
+districts.forEach(([id, name, top, bottom, first, last], i) => {
+  const parent = world[regions[i]],
+    m = area(id, name, i, 64, 50);
+  m.water = [
+    [top, 0],
+    [top, first],
+    [bottom, last],
+    [bottom, 49],
+  ];
+  m.bridges = [first, last];
+  m.ponds = [[i % 2 ? 14 : 53, 24, 5, 3]];
+  m.entry = [6, 25];
+  m.roads = [
+    [
+      [6, 25],
+      [9, first],
+      [top, first],
+      [50, first],
+      [57, 24],
+      [52, last],
+      [bottom, last],
+      [13, last],
+      [6, 25],
+    ],
+    [
+      [13, last],
+      [16, 26],
+      [17, 19],
+      [12, 8],
+    ],
+    [
+      [50, first],
+      [45, 10],
+      [54, 6],
+    ],
+    [
+      [52, last],
+      [55, 43],
+    ],
+  ];
+  sign(parent, 'path-' + id, name, 75, 46, id, arches[i]);
+  link(m, parent.id, 6, 25, parent.name, 'exit');
+  chest(m, 55, 7);
+  const decor = rand(784 + i);
+  for (let n = 0; n < 5; n++) {
+    const x = [12, 55, 14, 46, 20][n],
+      y = [7, 15, 39, 42, 24][n];
+    if (water(m, x, y) < 2) continue;
+    prop(m, ['p10', 'p11', 'p23', 'p28', 'p25'][n], x, y, n === 2 ? 49 : 35, 1);
+    for (let j = 0; j < 4; j++)
+      prop(m, 'l' + terrain[i], x + decor() * 4 - 2, y + decor() * 2, 14 + ~~(decor() * 13));
+  }
+});
+const cistern = area('cistern', 'The Drowned Cistern', 0, 37, 27);
+cistern.room = 'cavern';
+cistern.entry = [5, 23];
+sign(world.reedbank, 'mill-stair', 'The Drowned Cistern', 46, 10, 'cistern', 1);
+link(cistern, 'reedbank', 5, 24, 'Up to the mill', 'exit');
+for (const [x, gap] of [
+  [9, 5],
+  [18, 19],
+  [27, 8],
+])
+  for (let y = 1; y < 26; y++) if (Math.abs(y - gap) > 1) prop(cistern, 'wall', x, y, 33, 1);
+for (const [x, y] of [
+  [6, 6],
+  [14, 14],
+  [23, 22],
+  [31, 6],
+  [32, 19],
+])
+  prop(cistern, 'p11', x, y, 40, 1);
+chest(cistern, 32, 23);
+
+function clearPlace(m: Area, [x, y]: XY) {
+  for (let radius = 0; radius < 24; radius++)
+    for (let dx = -radius; dx <= radius; dx++)
+      for (let dy = -radius; dy <= radius; dy++) {
+        const a = x + dx,
+          b = y + dy;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius || a < 3 || b < 4 || a >= m.w - 3 || b >= m.h - 3)
+          continue;
+        if (
+          water(m, a, b) > 1.4 &&
+          !m.walls.has(coord(a, b)) &&
+          !m.sites.some((o) => dist(o, { x: a, y: b }) < 4)
+        )
+          return [a, b] as XY;
+      }
+  throw Error('No clear place on ' + m.id);
+}
+const stations: XY[] = [
+  [74, 13],
+  [14, 47],
+  [58, 48],
+  [80, 32],
+  [42, 47],
+  [66, 23],
+  [10, 55],
+  [68, 54],
+  [51, 42],
+  [76, 6],
+  [33, 54],
+  [81, 52],
+];
+const outposts: XY[] = [
+  [15, 12],
+  [52, 36],
+  [44, 16],
+  [11, 39],
+  [51, 11],
+  [17, 31],
+  [38, 43],
+  [56, 25],
+  [24, 8],
+  [8, 18],
+];
+const counts: Record<string, number> = {};
+function place([map, id, name, sprite, text]: Scene, kind = 'story') {
+  const m = world[map],
+    index = counts[map] ?? 0;
+  counts[map] = index + 1;
+  const [x, y] = clearPlace(
+    m,
+    (map === 'cistern'
+      ? ([
+          [14, 7],
+          [32, 14],
+        ] as XY[])
+      : regions.includes(map)
+        ? stations
+        : outposts)[index],
+  );
+  const person = sprite.startsWith('c');
+  site(
+    m,
+    id,
+    name,
+    x,
+    y,
+    sprite,
+    person ? 33 : sprite.startsWith('b') ? 104 : sprite.startsWith('t') ? 53 : 34,
+    person ? 'talk' : kind,
+    text,
+  );
+  if (!m.room) {
+    const near = m.roads.flat().reduce((p, q) => (dist(pos(p), { x, y }) < dist(pos(q), { x, y }) ? p : q));
+    m.roads.push([near, [(near[0] + x) / 2 + 1, (near[1] + y) / 2 - 1], [x, y]]);
+    const i = m.region;
+    prop(m, 'l' + terrain[i], x - 1.25, y + 0.4, 20);
+    if (person) {
+      prop(m, ['p24', 'p4', 'p10', 'p19', 'p1', 'p27', 'p11', 'p18', 't17', 'p28'][i], x + 1.6, y - 1, 33);
+      prop(m, 'l' + vegetation[i], x - 2, y - 1.7, 62);
+    }
+  }
+}
+for (const chapter of chapters) for (const scene of chapter.scenes) place(scene);
+
+tales.forEach((t, i) => {
+  place([regions[i], taleKey(i, 0), t.speaker, 'c' + t.skin, t.request]);
+  place([districts[i][0], taleKey(i, 1), ...t.lead]);
+  place([regions[i], taleKey(i, 2), ...t.evidence]);
+});
+// Footpaths between the outer settlements form a second loop.
+for (let i = 1; i <= 9; i++) {
+  const a = world[districts[i][0]],
+    b = world[districts[i === 9 ? 1 : i + 1][0]];
+  link(a, b.id, ...clearPlace(a, [59, 14]), b.name);
+  link(b, a.id, ...clearPlace(b, [5, 39]), a.name);
+}
 const mobs = [
   'Inquisitor',
   'Briar wolf',
@@ -1059,7 +1365,7 @@ function landscape(m: Area) {
   // Branches lead to each entrance. The cache stays off the signed roads.
   for (let s of m.sites.filter((s) => s.kind === 'door' || s.kind === 'stone' || s.kind === 'talk')) {
     let [x, y] = d.road.reduce((a, b) => (dist(pos(a), s) < dist(pos(b), s) ? a : b));
-    if (!i) continue;
+    if (!i || !regions.includes(m.id) || s.x > 63 || s.y > 41) continue;
     m.roads.push([
       [x, y],
       [(s.x + x) / 2 + random() * 3 - 1.5, (s.y + y) / 2 + 1],
@@ -1081,7 +1387,7 @@ function landscape(m: Area) {
     }
   // Broken escarpments with stairways.
   const ridge = [6, 8, 33, 29, 10, 34, 6, 28, 7, 26][i];
-  for (let x = 3; x < 61; x++) {
+  for (let x = 3; x < m.w - 3; x++) {
     const y = ridge + Math.round(Math.sin(x / 5));
     if (m.ground[y * m.w + x] || m.sites.some((s) => dist(s, { x, y }) < 3)) continue;
     if (x % 12 < 2) prop(m, 'stairs', x, y, 24, 0, 1, true);
@@ -1099,14 +1405,21 @@ function landscape(m: Area) {
   function tree(x: number, y: number) {
     if (!free(x, y)) return;
     const k = d.skins[Math.floor(random() * d.skins.length)];
-    prop(m, 't' + k, x, y, Math.round((k === 10 || k === 17 || k === 18 ? 40 : 68) + random() * 32), 1);
+    prop(
+      m,
+      random() < 0.31 ? 'l' + vegetation[i] : 't' + k,
+      x,
+      y,
+      Math.round((k === 10 || k === 17 || k === 18 ? 40 : 68) + random() * 32),
+      1,
+    );
   }
-  for (let [x, y] of d.groves)
+  for (let [x, y] of [...d.groves, [69, 6], [84, 19], [82, 51], [54, 59], [34, 55], [9, 56], [67, 35]])
     for (let n = 0; n < 48; n++) tree(Math.round(x + random() * 12 - 6), Math.round(y + random() * 9 - 4));
-  for (let n = 0; n < 430; n++) {
-    const x = Math.floor(random() * 64),
-      y = Math.floor(random() * 42);
-    if (x < 2 || y < 2 || x > 61 || y > 39 || random() < 0.21) tree(x, y);
+  for (let n = 0; n < 860; n++) {
+    const x = Math.floor(random() * m.w),
+      y = Math.floor(random() * m.h);
+    if (x < 2 || y < 2 || x > m.w - 3 || y > m.h - 3 || random() < 0.21) tree(x, y);
     else if (free(x, y)) {
       const options =
         i === 5
@@ -1117,9 +1430,27 @@ function landscape(m: Area) {
               ? [0, 1, 10, 27, 25]
               : [0, 1, 1, 2, 2, 3, 4, 5];
       const k = options[Math.floor(random() * options.length)];
-      prop(m, 'p' + k, x, y, Math.round(12 + random() * 15), [3, 10, 27, 25].includes(k) ? 1 : 0);
+      const art = k === 3 && i >= 5 && i <= 8 ? ['l9', 'l11', 't16', 't17'][i - 5] : 'p' + k;
+      prop(m, art, x, y, Math.round(12 + random() * 15), [3, 10, 27, 25].includes(k) ? 1 : 0);
     }
   }
+  if (i && regions.includes(m.id))
+    for (const [n, [x, y]] of [
+      [15, 45],
+      [39, 53],
+      [57, 48],
+      [77, 50],
+      [77, 19],
+      [68, 12],
+      [62, 38],
+    ].entries()) {
+      m.foes.push({
+        ...nearest(m, { x, y }),
+        skin: n % 3 ? enemies[i] : 23,
+        name: n % 3 ? mobs[i] : 'Bowman',
+        id: m.id + '-outrider' + n,
+      });
+    }
   for (let n = 0; n < 9; n++) {
     const x = [7, 13, 19, 27, 34, 41, 45, 51, 56][n],
       y = i ? Math.round(6 + random() * 30) : n % 2 ? 20 : 23;
@@ -1153,7 +1484,8 @@ export function nearest(m: Area, p: Point, s?: Run): Point {
   throw Error('No passable tile on ' + m.id);
 }
 regions.forEach((id) => landscape(world[id]));
-export function route(m: Area, start: Point, end: Point, s: Run, radius = 0) {
+districts.forEach(([id]) => landscape(world[id]));
+export function route(m: Area, start: Point, end: Point, s?: Run, radius = 0) {
   const first = { x: Math.round(start.x), y: Math.round(start.y) };
   const queue = [first],
     parents = new Map<number, Point | null>([[coord(first.x, first.y), null]]);
@@ -1188,7 +1520,7 @@ export function route(m: Area, start: Point, end: Point, s: Run, radius = 0) {
   }
   return [];
 }
-export function sites(m: Area, s: Run) {
+export function sites(m: Area, s: Run, pauses: Record<string, number> = {}) {
   return m.sites
     .filter(
       (o) =>
@@ -1199,9 +1531,77 @@ export function sites(m: Area, s: Run) {
     .map((o) => {
       if (o.kind === 'block' && s.blocks[m.id]) return { ...o, ...s.blocks[m.id] };
       if (o.kind === 'talk' || o.kind === 'shop' || o.kind === 'forge' || o.kind === 'inn') {
-        const dx = Math.sin(s.time * 0.8 + o.x) * (o.id.startsWith('guard') ? 1.6 : 0.43);
-        return open(m, o.x + dx, o.y, s) ? { ...o, x: o.x + dx } : o;
+        const path = rounds.get(o);
+        if (!path?.length) return o;
+        const duration = path.length - 1;
+        const time = ((s.time - (pauses[o.id] ?? 0)) * 1.32 + o.x * 1.7 + o.y) % (duration * 2 + 7);
+        const back = time >= duration + 3;
+        const step = back ? time - duration - 3 : time;
+        const d = Math.min(duration, step);
+        const i = Math.min(duration - 1, Math.floor(d));
+        const a = path[back ? duration - i : i],
+          b = path[back ? duration - i - 1 : i + 1];
+        return {
+          ...o,
+          x: a.x + (b.x - a.x) * (d - i),
+          y: a.y + (b.y - a.y) * (d - i),
+          walking:
+            step < duration &&
+            dist(s, { x: a.x + (b.x - a.x) * (d - i), y: a.y + (b.y - a.y) * (d - i) }) > 1.4,
+          left: b.x < a.x || (b.x === a.x && back),
+        };
       }
       return o;
     });
+}
+
+// Each resident walks to a work station, stops, then retraces a clear path.
+// Innkeepers, clerks and smiths stay at their counters.
+const rounds = new Map<Site, Point[]>();
+const errands: Record<string, XY> = {
+  henrik: [16, 22],
+  maria: [21, 19],
+  tomas: [22, 26],
+  levy: [40, 20],
+  ana: [34, 17],
+  pip: [24, 30],
+  edda: [18, 30],
+  ranger: [17, 20],
+  deserter: [51, 22],
+  nix: [26, 22],
+  lyssara: [46, 21],
+  keeper: [27, 21],
+  scribe: [25, 22],
+  archivist: [29, 22],
+  captain: [42, 21],
+};
+for (const m of Object.values(world))
+  for (const o of m.sites) {
+    if (!['talk', 'shop', 'forge', 'inn'].includes(o.kind ?? '')) continue;
+    const end = errands[o.id] ?? [o.x + (o.id.startsWith('guard') ? 3 : 2), o.y];
+    const path = route(m, o, nearest(m, pos(end)), undefined);
+    if (path.length > 1 && path.length <= 8) rounds.set(o, path);
+  }
+export function accessible(from: Area, exit: Site, s: Run) {
+  if (!exit.to) return false;
+  const to = world[exit.to];
+  if (['sluice', 'copper-door'].includes(exit.id)) return !!s.flags.sluiceOpen;
+  if (to.id === 'hall' && !s.flags.listen) return false;
+  const trial = to.boss ?? to.floor;
+  if (trial && !from.boss && !s.flags[trial] && !stage(s.step, s.flags)?.targets.includes(trial))
+    return false;
+  if (to.region !== from.region && gates[to.region] && !s.flags[gates[to.region]]) return false;
+  return true;
+}
+export function nextRoad(from: Area, goal: Area, s: Run) {
+  const seen = new Set([from.id]);
+  const queue: { map: Area; first?: Site }[] = [{ map: from }];
+  for (const { map, first } of queue)
+    for (const door of map.sites) {
+      if (!door.to || seen.has(door.to) || !accessible(map, door, s)) continue;
+      const dest = world[door.to];
+      if (dest === goal) return first ?? door;
+      seen.add(door.to);
+      queue.push({ map: dest, first: first ?? door });
+    }
 }

@@ -1,3 +1,6 @@
+import { chapters } from './chapters';
+import { tales, taleKey, choiceKey, progress, questions } from './tales';
+import { floors } from './labyrinth';
 import { fresh, level, maxHP, save, tier, type Run, type Point } from '../systems/persistence/SaveSystem';
 import {
   world,
@@ -7,17 +10,21 @@ import {
   route,
   sites,
   trials,
-  gates,
+  accessible,
+  nextRoad,
   nearest,
   pos,
   water,
   type Site,
   type Foe,
 } from './world';
-import { story, lines } from './story';
+import { stage, fork, lines } from './story';
 import { items } from '../data/items/items';
 import { Score } from './audio';
+const chaptersIds = new Set(chapters.flatMap((c) => c.scenes.map((scene) => scene[1])));
 export type Monster = Foe & {
+  moving: boolean;
+  left: boolean;
   hp: number;
   max: number;
   boss: boolean;
@@ -64,10 +71,20 @@ export class Adventure {
     return world[this.s.map];
   }
   get quest() {
-    return story[this.s.step];
+    return stage(this.s.step, this.s.flags);
   }
+  changeRoad() {
+    const s = this.s;
+    if (!fork(s.step, s.flags)) return;
+    const key = 'swap-' + s.step;
+    s.flags[key] = !s.flags[key];
+    s.tracking = -1;
+    s.focus = '';
+    this.checkpoint();
+  }
+  pauses: Record<string, number> = {};
   get objects() {
-    return sites(this.map, this.s);
+    return sites(this.map, this.s, this.pauses);
   }
   selected = '';
   get nearby() {
@@ -95,6 +112,8 @@ export class Adventure {
   guard = 0;
   slow = 0;
   allyWait = 0;
+  allyMoving = false;
+  allyLeft = false;
   foot = 0;
   held = false;
   block = false;
@@ -104,18 +123,88 @@ export class Adventure {
   flash = 0;
   mapVersion = 0;
   changed = () => {};
+  get tracked() {
+    return this.s.tracking >= 0 ? tales[this.s.tracking] : undefined;
+  }
+  get objective() {
+    const i = this.s.tracking;
+    if (this.tracked) return taleKey(i, progress(this.s, i) % 3);
+    if (this.quest?.targets.includes(this.s.focus) && !this.s.flags[this.s.focus]) return this.s.focus;
+    return this.quest?.targets.find((k) => !this.s.flags[k]);
+  }
+  conversation = -1;
+  inquiry = '';
+  answer(index: number) {
+    if (this.panel !== 'dialogue' || (index !== 0 && index !== 1)) return;
+    if (this.inquiry) {
+      const response = questions[this.inquiry][1 + index * 2];
+      this.s.flags['asked-' + this.inquiry + '-' + index] = true;
+      this.inquiry = '';
+      this.checkpoint();
+      return this.say(this.dialogue.name, response, this.dialogue.sprite);
+    }
+    const i = this.conversation,
+      tale = tales[i],
+      s = this.s;
+    if (!tale || progress(s, i) !== 3) return;
+    s.flags[taleKey(i, 3)] = true;
+    s.flags[choiceKey(i)] = !!index;
+    s.xp += 100;
+    if (index) s.gold += 75;
+    else s.bag.healing_draught = (s.bag.healing_draught || 0) + 2;
+    if (s.tracking === i) s.tracking = -1;
+    this.conversation = -1;
+    this.checkpoint();
+    this.say(
+      tale.speaker,
+      tale.choices[index][1] + (index ? '  (+75 gold)' : '  (+2 healing draughts)'),
+      'c' + tale.skin,
+    );
+  }
+  private tale(o: Site) {
+    const [, num, node] = o.id.split('-'),
+      i = Number(num),
+      s = this.s,
+      t = tales[i],
+      n = progress(s, i);
+    if (n === 4) return this.say(t.speaker, t.choices[Number(s.flags[choiceKey(i)])][2], 'c' + t.skin);
+    if (n === 3 && node === '0') {
+      this.conversation = i;
+      return this.say(t.speaker, t.dilemma, 'c' + t.skin);
+    }
+    if (n !== Number(node))
+      return this.say(
+        o.name,
+        n === 0
+          ? 'Someone nearby is looking for this.'
+          : n === 3
+            ? 'Return to ' + t.speaker + '.'
+            : n === 1
+              ? t.request
+              : t.lead[2],
+        o.sprite,
+      );
+    s.flags[o.id] = true;
+    s.tracking = i;
+    this.checkpoint();
+    this.say(o.name, o.text! + (n === 2 ? '  Return to ' + t.speaker + '.' : ''), o.sprite);
+  }
   get target(): Site | undefined {
     const s = this.s,
       m = this.map;
     if (!this.quest) return;
-    const id = this.quest.targets.find((id) => !s.flags[id])!;
+    const id = this.objective!;
     const goal = Object.values(world).find((a) => a.boss === id || a.sites.some((o) => o.id === id))!;
     let o = this.objects;
-    if (m !== goal) {
-      if (m.room || m.boss) return o.find((a) => a.id === 'exit');
-      const dest = goal.region === m.region ? goal.id : regions[m.region + Math.sign(goal.region - m.region)];
-      return o.find((a) => a.to === dest);
+    if (m.floor === id && !s.flags['clear-' + id]) {
+      const k = [...floors[id].order].find((c) => !s.flags[id + '-' + c]) ?? 'c';
+      if (id === 'priest' && !s.flags[id + '-keeper-' + k]) {
+        const e = this.enemies.find((e) => e.id === id + '-keeper-' + k);
+        if (e) return { ...e, kind: 'battle', size: 34, sprite: 'c22' };
+      }
+      return o.find((a) => a.id === id + '-' + k);
     }
+    if (m !== goal) return nextRoad(m, goal, s);
     if (id === m.boss) {
       if (!s.flags['open-' + m.id]) {
         const type = trials[id].puzzle;
@@ -142,6 +231,10 @@ export class Adventure {
     return this.s.flags.listen && !this.s.flags.road1 && !this.s.flags.spotted;
   }
   show(p: Panel) {
+    if (p !== 'dialogue') {
+      this.conversation = -1;
+      this.inquiry = '';
+    }
     this.panel = p;
     this.path = [];
     this.changed();
@@ -175,6 +268,7 @@ export class Adventure {
     const s = this.s,
       m = this.map;
     this.mapVersion++;
+    this.pauses = {};
     this.selected = '';
     this.path = [];
     this.trail = [];
@@ -202,6 +296,8 @@ export class Adventure {
           max = boss ? 150 + 40 * m.region : 36 + 7 * m.region;
         return {
           ...e,
+          moving: false,
+          left: false,
           hp: max,
           max,
           boss,
@@ -243,7 +339,9 @@ export class Adventure {
     this.resetMap();
     this.score.play('door');
     this.show('');
-    if (m.id === 'woods' && s.flags.unseen && !s.flags.rootReward) {
+    if (m.floor && !s.flags['clear-' + m.floor] && !s.flags[m.floor])
+      this.say(m.name, floors[m.floor].hint, 'p29');
+    else if (m.id === 'woods' && s.flags.unseen && !s.flags.rootReward) {
       s.flags.rootReward = true;
       this.notice('Escaped unseen · Glow-Root gained');
     } else if (m.boss && !s.flags['open-' + m.id])
@@ -310,6 +408,43 @@ export class Adventure {
     this.path = route(this.map, this.s, p, this.s, r);
     if (!this.path.length) this.notice('No clear route. Check the crossing or seal.');
   }
+  mechanism(o: Site, fracture = false) {
+    const s = this.s,
+      m = this.map,
+      id = m.floor!,
+      f = floors[id],
+      letter = o.id.slice(-1);
+    const remind = () => this.say(m.name, f.hint, 'p29');
+    if (s.flags['clear-' + id]) return this.notice('The inner stairs are open.');
+    if ((id === 'captive' && !fracture) || (id === 'cinder' && !this.guard)) return remind();
+    if (id === 'priest' && !s.flags[id + '-keeper-' + letter]) return remind();
+    if (id === 'coil' && letter === 'c' && (!s.flags['coil-a'] || !s.flags['coil-b'])) return remind();
+    if (id === 'hart' && letter !== f.order.split('').find((k) => !s.flags[id + '-' + k])) {
+      for (const k of 'abc') s.flags[id + '-' + k] = false;
+      this.checkpoint();
+      return remind();
+    }
+    if (id === 'brass') {
+      for (const k of letter === 'a' ? 'ab' : letter === 'b' ? 'bc' : 'c')
+        s.flags[id + '-' + k] = !s.flags[id + '-' + k];
+    } else s.flags[o.id] = true;
+    if (id === 'shade') {
+      const twin = m.sites.find(
+        (a) => a.id === id + '-' + ({ a: 'b', b: 'c', c: 'a' } as Record<string, string>)[letter],
+      )!;
+      Object.assign(s, point(twin));
+      s.companion = point(twin);
+      this.trail = [];
+      this.selected = '';
+      this.path = [];
+    }
+    const count = [...'abc'].filter((k) => s.flags[id + '-' + k]).length;
+    this.score.play(count === 3 ? 'win' : 'magic');
+    if (count === 3) s.flags['clear-' + id] = true;
+    this.notice(count === 3 ? 'The inner stairs are open.' : o.name + ' · ' + count + ' / 3');
+    this.checkpoint();
+  }
+
   interact(o = this.nearby) {
     if (this.panel) return;
     if (!o) {
@@ -321,6 +456,10 @@ export class Adventure {
       t = m.boss ? trials[m.boss] : null;
     const tell = (v: string) => this.say(o.name, v, o.sprite);
     this.path = [];
+    if (o.id.startsWith('tale-')) return this.tale(o);
+    if (o.kind === 'mechanism') return this.mechanism(o);
+    if (m.floor && o.id === 'descend' && !s.flags['clear-' + m.floor] && !s.flags[m.floor])
+      return tell(floors[m.floor].hint);
     if (o.kind === 'winch') {
       if (!s.flags.hart) return tell('Blackthorn roots grip the chain. Free the Hart first.');
       s.flags.sluiceOpen = true;
@@ -334,12 +473,12 @@ export class Adventure {
         return tell(
           'A rusted sluice bars the passage. The winch is under Blackthorn, beyond the southern crossing.',
         );
-      const to = world[o.to],
-        lock = to.boss ? trials[to.boss].require : to.region > m.region ? gates[to.region] : '';
-      if (lock && !s.flags[lock]) return tell('The way is sealed. ' + this.quest.goal + '.');
+      const to = world[o.to];
       if (to.id === 'hall' && !s.flags.listen)
         return tell('Two sentries bar the door. Try the shutters on the west wall.');
-      this.advance(o.id);
+      if (!accessible(m, o, s)) return tell('The way is sealed. ' + this.quest.goal + '.');
+      if (m.id === 'fields' && to.region !== 0 && s.flags.listen && !s.flags.road1) this.advance('road1');
+      else this.advance(o.id);
       this.go(o.to);
       return;
     }
@@ -350,6 +489,7 @@ export class Adventure {
     if (this.advance(o.id)) {
       this.selected = '';
       if (o.id === 'crop') this.mapVersion++;
+      if (questions[o.id]) this.inquiry = o.id;
       tell(lines[o.id]);
       return;
     }
@@ -429,6 +569,9 @@ export class Adventure {
       else tell(t.lock);
       return;
     }
+    if (questions[o.id] && s.flags[o.id]) this.inquiry = o.id;
+    if (!s.flags[o.id] && chaptersIds.has(o.id))
+      return tell('Come back when you have followed the trail here.');
     s.seen[o.id] = (s.seen[o.id] || 0) + 1;
     const after =
       s.flags.captive && o.id === 'ana'
@@ -614,6 +757,8 @@ export class Adventure {
     s.shadow -= cost;
     if (n === 3) s.ember -= 30;
     this.score.play('magic');
+    if (n === 2 && m.floor === 'captive' && this.nearby?.kind === 'mechanism')
+      this.mechanism(this.nearby, true);
     if (n === 2 && m.boss === 'captive' && dist(s, { x: 16, y: 18 }) < 2.5 && !s.flags['open-' + m.id])
       this.solve();
     const target = this.closest(s);
@@ -637,6 +782,8 @@ export class Adventure {
     if (this.panel) return;
     const s = this.s,
       m = this.map;
+    for (const o of this.objects)
+      if (o.walking !== undefined && dist(o, s) <= 1.4) this.pauses[o.id] = (this.pauses[o.id] ?? 0) + dt;
     s.time += dt;
     for (const k of [
       'attack',
@@ -663,7 +810,15 @@ export class Adventure {
       this.path = [];
       this.selected = '';
     }
+    const following = this.path.length && this.selected;
     while (this.path[0] && dist(s, this.path[0]) < 0.06) this.path.shift();
+    if (following && !this.path.length) {
+      const person = this.objects.find((o) => o.id === following && o.walking !== undefined);
+      if (person && dist(s, person) > 1.05) {
+        this.walk(person, 0.75);
+        this.path.shift();
+      }
+    }
     if (this.path[0]) {
       x = this.path[0].x - s.x;
       y = this.path[0].y - s.y;
@@ -689,7 +844,8 @@ export class Adventure {
     s.ember = Math.min(100, s.ember + dt * (s.relic ? 10 : 6));
     if (keys.has('j') || keys.has('k')) this.swing(keys.has('k'));
     if (s.companion) {
-      const a = s.companion;
+      const a = s.companion,
+        previous = point(a);
       if (!this.held) {
         if (!this.trail.length || dist(this.trail[this.trail.length - 1], s) > 0.26)
           this.trail.push(point(s));
@@ -704,6 +860,8 @@ export class Adventure {
           }
         }
       }
+      this.allyMoving = dist(a, previous) > 0.001;
+      if (Math.abs(a.x - previous.x) > 0.001) this.allyLeft = a.x < previous.x;
       const target = this.closest(a);
       if (target && dist(a, target) < 6 && !this.allyWait) {
         this.shoot(a, angle(a, target), 14, false, 8);
@@ -718,11 +876,16 @@ export class Adventure {
       m.ground[Math.round(s.y) * m.w + Math.round(s.x)] !== 1
     )
       this.damage(8, s);
+    for (const p of m.hazards ?? []) if (this.hot(p) && dist(s, p) < 1.4) this.damage(9, p);
     for (const e of this.enemies) {
       if (this.panel) return;
       if (e.hp <= 0 || (!m.region && (!s.flags.listen || s.flags.road1))) continue;
       if (e.boss && !s.flags['open-' + m.id]) continue;
+      const start = point(e);
       this.enemy(e, dt);
+      e.moving = dist(start, e) > 0.0001;
+      if (Math.abs(e.x - start.x) > 0.0001) e.left = e.x < start.x;
+      else if (e.wind) e.left = s.x < e.x;
     }
     for (const b of this.shots) {
       if (this.panel) return;
@@ -747,6 +910,12 @@ export class Adventure {
       }
     }
     this.shots = this.shots.filter((b) => b.life > 0);
+  }
+  hot(p: Point) {
+    const m = this.map;
+    if (this.s.flags['clear-' + m.floor]) return false;
+    if (m.floor === 'coil' && this.s.flags[p.x < m.w / 2 ? 'coil-a' : 'coil-b']) return false;
+    return Math.sin(this.s.time * 2.3 + p.x + p.y) > 0.26;
   }
   enemy(e: Monster, dt: number) {
     const s = this.s,
@@ -828,8 +997,10 @@ export class Adventure {
       return;
     }
     if (d > (e.boss ? 10 : 6.5)) {
-      const x = e.home.x + Math.sin(s.time * 0.8 + e.y) * 1.75;
-      this.move(e, Math.sign(x - e.x) * dt, 0);
+      // Out of combat, lookouts patrol between two posts and pause to scan.
+      const phase = (s.time + e.home.x) % 13;
+      const post = e.home.x + (phase < 6.5 ? 1.75 : -1.75);
+      this.move(e, Math.sign(post - e.x) * Math.min(dt, Math.abs(post - e.x)), 0);
       return;
     }
     if (e.wait <= 0 && d < (e.boss ? 8 : ranged ? 5.5 : 1.4)) {

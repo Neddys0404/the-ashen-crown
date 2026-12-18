@@ -2,6 +2,14 @@
 
 Captured in Chromium at 1280 × 720. The last section reveals the ending.
 
+[Garden and well](turnip-garden.png) · [Villagers on their rounds](village-walk.png) · [Local map](local-map.png) · [Local stories](local-tales.png) · [Bea’s decision](seed-choice.png)
+
+## Outlying areas
+
+[Reedbank Mill](reedbank.png) · [Drowned Cistern](cistern.png) · [Hartfen Marsh](hartfen.png) · [Copperleaf Heights](copper.png) · [Spindle Yards](spindle.png) · [Hanging Gardens](canopy.png) · [Saltpan Crossing](salt.png) · [Whiteout Pass](whiteout.png) · [Red Caldera](caldera.png) · [Hushed Grotto](hush.png) · [Lantern Ward](lanterns.png)
+
+## Regions
+
 [Title screen](title.png) · [Prologue](intro.png) · [Conversation](talk.png) · [King’s levy](quest-levy.png) · [The well](quest-well.png) · [Meeting Lyssara](quest-lyssara.png)
 
 | Region | Settlements and places of interest |
@@ -17,15 +25,15 @@ Captured in Chromium at 1280 × 720. The last section reveals the ending.
 | [Underdark](deep.png) | [Violet Archive](archive.png) |
 | [Sunspire Palace](palace.png) | [Hall of Petitions](court.png) · [City Watch](barracks.png) · [Palace entrance](sunspire.png) |
 
-| Trial | Encounter |
-| --- | --- |
-| [Thornbarrow Cave](hart-vault.png) | [The Blind Hart](boss-hart.png) |
-| [The Iron Foundry](brass-vault.png) | [Brass Gaoler](boss-brass.png) |
-| [Temple of Tides](coil-vault.png) | [Guardian of the Flood](boss-coil.png) |
-| [Shattered Peaks Cave](captive-vault.png) | [Frost jailer](boss-captive.png) |
-| [Ashen Keep](cinder-vault.png) | [Lord of Cinders](boss-cinder.png) |
-| [Vault of Years](shade-vault.png) | [The Bound Shadow](boss-shade.png) |
-| [Hollow Altar](priest-vault.png) | [The High Priest](boss-priest.png) |
+| Outer floor | Inner floor | Encounter |
+| --- | --- | --- |
+| [The Buried Grove](hart-depths.png) | [Thornbarrow Cave](hart-vault.png) | [The Blind Hart](boss-hart.png) |
+| [The Governor’s Teeth](brass-depths.png) | [The Iron Foundry](brass-vault.png) | [Brass Gaoler](boss-brass.png) |
+| [The Drowned Choir](coil-depths.png) | [Temple of Tides](coil-vault.png) | [Guardian of the Flood](boss-coil.png) |
+| [The Glass Vein](captive-depths.png) | [Shattered Peaks Cave](captive-vault.png) | [Frost jailer](boss-captive.png) |
+| [The Breathing Kiln](cinder-depths.png) | [Ashen Keep](cinder-vault.png) | [Lord of Cinders](boss-cinder.png) |
+| [Mirrorwater](shade-depths.png) | [Vault of Years](shade-vault.png) | [The Bound Shadow](boss-shade.png) |
+| [The Court of Oaths](priest-depths.png) | [Hollow Altar](priest-vault.png) | [The High Priest](boss-priest.png) |
 
 ## Menus
 

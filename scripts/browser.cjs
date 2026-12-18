@@ -29,6 +29,21 @@ module.exports = async (run) => {
     if (r.status() >= 400) errors.push(r.url());
   });
   await page.setViewport({ width: 1280, height: 720 });
+  // Scale only the browser clock for long CI traversals. Game state and
+  // production input handlers remain untouched. Default runs use real time.
+  if (process.env.FAST)
+    await page.evaluateOnNewDocument(() => {
+      const raf = window.requestAnimationFrame.bind(window);
+      let last = 0,
+        clock = 0;
+      window.requestAnimationFrame = (fn) =>
+        raf((t) => {
+          const fight = document.querySelector('#hud')?.dataset.place?.endsWith('-vault');
+          if (t !== last) clock += fight ? t - last : Math.min(90, (t - last) * 5);
+          last = t;
+          fn(clock);
+        });
+    });
   const dir = process.env.SHOTS || 'screenshots';
   fs.mkdirSync(dir, { recursive: true });
   const shot = async (name) => {

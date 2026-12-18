@@ -88,7 +88,7 @@ require('./browser.cjs')(
       await close();
     }
     let last = '';
-    for (let j = 0; j < 125; j++) {
+    for (let j = 0; j < 390; j++) {
       await close();
       const s = await state(),
         m = s.map,
@@ -99,7 +99,20 @@ require('./browser.cjs')(
       }
       if (!handled.has(m)) {
         handled.add(m);
-        if (!m.endsWith('-vault')) {
+        if (
+          [
+            'fields',
+            'woods',
+            'autumn',
+            'works',
+            'jungle',
+            'desert',
+            'ice',
+            'lava',
+            'deep',
+            'palace',
+          ].includes(m)
+        ) {
           if (!process.env.QUICK)
             for (const id of houses[m] || []) if (!s.visited.includes(id)) await visit(id);
           if (!process.env.QUICK) {
@@ -135,26 +148,31 @@ require('./browser.cjs')(
         }
       }
       console.log(s.step, m, goal);
+      if (/^priest-keeper-/.test(goal) && !s.flags[goal]) await press('r');
       if (m === 'fields' && goal === 'road1' && !process.env.QUICK && !s.visited.includes('hall'))
         await visit('hall');
-      if (m.endsWith('vault') && goal === m.split('-')[0]) {
+      if ((m.endsWith('vault') && goal === m.split('-')[0]) || goal.startsWith('priest-keeper-')) {
         await press('g');
         await rest();
-        await shot('boss-' + goal);
+        if (m.endsWith('-vault')) await shot('boss-' + goal);
+        await page.keyboard.down('j');
         for (let i = 0; i < 85; i++) {
-          if (await modal()) break;
+          if ((await modal()) || (goal.startsWith('priest-keeper-') && (await hud()).goal !== goal)) break;
           if (i > 0 && i % 10 === 0) await press('g');
           if (i % 6 === 0 && s.companion) await press('r');
           if (i % 6 === 0 && s.flags.captive) await press('3');
           if (i % 3 === 0 && s.flags.brass) await press('2');
-          if (i % 4 === 0) await press('q');
-          await press('j');
+
+          if (i % 2 === 0) await press('q');
           if (i === 10 || i === 20) await press('f');
-          await delay(155);
+          await delay(105);
         }
+        await page.keyboard.up('j');
+        if (goal.startsWith('priest-keeper-')) continue;
         assert.ok((await state()).flags[goal], 'boss defeated ' + goal);
         await close();
         if (!process.env.QUICK) {
+          if (m.endsWith('-depths')) continue;
           await use(m + '-cache');
           assert.ok((await state()).flags[m + '-cache']);
           if (goal === 'brass') {
@@ -190,14 +208,15 @@ require('./browser.cjs')(
         goal === 'names'
       )
         await shot('quest-' + goal);
-      await press(goal === 'sun' ? 'r' : goal === 'frost' ? '2' : 'e');
+      if (/^cinder-[abc]$/.test(goal)) await press('r');
+      await press(goal === 'sun' ? 'r' : goal === 'frost' || /^captive-[abc]$/.test(goal) ? '2' : 'e');
       if (goal === 'altar') {
         assert.equal(await modal(), 'choice');
         await shot('choice');
         await click('final/free');
         await shot('ending');
         assert.equal((await state()).ending, 'free');
-        assert.equal((await state()).step, 25);
+        assert.equal((await state()).step, 57);
         await click('title');
         await click('open/load');
         await click('slot/3');

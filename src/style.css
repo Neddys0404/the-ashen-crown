@@ -249,51 +249,61 @@ small,
   opacity: 0.6;
 }
 .mapgrid {
-  display: grid;
-  grid-template-columns: repeat(4, 14cqw);
-  gap: 2cqw;
+  width: 65cqw;
+  height: 30cqw;
   position: relative;
+  background: radial-gradient(ellipse, #41423066 0%, #20293688 55%, transparent 72%);
+}
+.mapgrid svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  stroke-width: 0.42;
+  stroke-dasharray: 1.2 0.65;
 }
 .mapgrid div {
-  position: relative;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 13cqw;
 }
-.mapgrid button {
-  height: 8cqw;
-  min-width: 0;
+.panel .mapgrid button {
+  width: 100%;
   padding: 0.25cqw;
+  min-width: 0;
   margin: 0;
-  font-size: 1.15cqw;
+  font-size: 1.05cqw;
+  background: #1b1925;
+  line-height: 1.2;
+  border-color: #7b6652;
 }
 .mapgrid img {
   display: block;
-  height: 4.4cqw;
-  margin: 0 auto 0.5cqw;
+  height: 3.25cqw;
+  margin: auto;
 }
-.mapgrid div:not(.seen, .here) img {
-  filter: brightness(0.3);
+.mapgrid button:disabled img {
+  filter: saturate(0.42);
 }
 .mapgrid .seen button {
   color: #fcdfae;
 }
 .mapgrid .here button {
   border-color: #ffd690;
-  color: #ffeac6;
+  color: #ffda88;
+  background: #3b2a27;
 }
-.link {
-  position: absolute;
-  height: 0.16cqw;
-  width: 2cqw;
-  background: #c29d61;
-  top: 50%;
-  left: 100%;
+#overlay:is(.atlas, .travel) .panel {
+  padding: 1.3cqw 2.2cqw;
+  max-width: 75cqw;
 }
-.link.north {
-  top: -1cqw;
-  left: calc(50% - 1cqw);
-  transform: rotate(90deg);
+#overlay:is(.atlas, .travel) h2 {
+  font-size: 2.05cqw;
+  margin: 0;
 }
-.link.west {
-  left: -2cqw;
+#overlay:is(.atlas, .travel) p {
+  margin: 0.3cqw auto;
+  font-size: 1.18cqw;
 }
 #overlay.dialogue {
   align-items: end;
@@ -441,9 +451,85 @@ kbd {
 .routes button small {
   display: inline;
 }
-.mapgrid {
-  margin-top: 1.5cqw;
-}
+
 #overlay.dialogue ~ #hud {
   visibility: hidden;
+}
+.panel.speech button {
+  display: inline-block;
+  width: auto;
+  min-width: 10cqw;
+  margin: 0.35cqw 0.5cqw 0 0;
+  text-align: left;
+  font-size: 1.4cqw;
+}
+.panel.speech button[data-act='close'] {
+  float: right;
+  text-align: right;
+}
+.journal .panel {
+  width: 55cqw;
+}
+.survey {
+  display: flex;
+  align-items: center;
+  gap: 1.25cqw;
+  margin: 1cqw 0;
+}
+.chart {
+  position: relative;
+  width: 40cqw;
+  box-shadow: 0 0 0 0.18cqw #ab865c;
+}
+.chart svg {
+  display: block;
+  width: 100%;
+  max-height: 34cqw;
+}
+.panel button.pin,
+.chart i {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 1.45cqw;
+  height: 1.45cqw;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+  border: 0.1cqw solid #382535;
+  color: #211727;
+  font-size: 0.98cqw;
+  line-height: 1cqw;
+}
+.panel button.pin:hover {
+  z-index: 3;
+  scale: 1.2;
+  color: #080510;
+  border-color: white;
+}
+.chart i {
+  width: 1cqw;
+  height: 1cqw;
+  background: white;
+  pointer-events: none;
+  border-radius: 0;
+  transform: translate(-50%, -50%) rotate(45deg);
+  box-shadow: 0 0 0 0.18cqw #b33048;
+}
+.locations {
+  width: 22.5cqw;
+  height: 32cqw;
+  overflow: auto;
+  padding: 0 0.4cqw;
+}
+.panel .locations button {
+  font-size: 1.23cqw;
+  text-align: left;
+  min-width: 0;
+}
+.panel .locations small {
+  display: inline;
+}
+.chart svg {
+  cursor: crosshair;
 }

@@ -1,4 +1,4 @@
-import { rand, water, river, bridge, dist, type Area, type Prop } from './world';
+import { coord, rand, water, river, bridge, dist, type Area, type Prop } from './world';
 import type { Adventure } from './adventure';
 import type { Point } from '../systems/persistence/SaveSystem';
 const T = 24,
@@ -99,6 +99,149 @@ export class Paint {
     c.drawImage(a, -Math.round(w / 2), -h, w, h);
     c.restore();
   }
+  private vault(c: C, m: Area, r: () => number) {
+    const i = m.region,
+      w = m.w * T,
+      h = m.h * T;
+    const accent = [
+      '#75c3ce',
+      '#83bb62',
+      '#eba050',
+      '#f5ac43',
+      '#43e5cd',
+      '#ddbc83',
+      '#8fdcff',
+      '#ff712b',
+      '#ba77ff',
+      '#ffd878',
+    ][i];
+    const floor = [
+      '#193847',
+      '#253727',
+      '',
+      '#452c24',
+      '#134b52',
+      '',
+      '#365782',
+      '#411b29',
+      '#261550',
+      '#472537',
+    ][i];
+    rect(c, 0, 0, w, h, floor + '90');
+    // The masonry under each chamber breaks into material-specific seams.
+    for (let n = 0; n < (m.w * m.h) / 6; n++) {
+      let x = r() * w,
+        y = r() * h;
+      const a = r() * pi * 2;
+      for (let j = 0; j < 10; j++) {
+        x += Math.cos(a) * 2 + r() * 4 - 2;
+        y += Math.sin(a) * 2 + r() * 4 - 2;
+        rect(c, x, y, 3, 2, '#0a102660');
+        rect(c, x, y, 2, 1, accent + (i === 7 ? 'ca' : '60'));
+      }
+    }
+    for (const site of m.sites) {
+      const x = (site.x + 0.5) * T,
+        y = (site.y + 0.5) * T;
+      if (!['mechanism', 'portal', 'bell', 'sun', 'moon'].includes(site.kind || '')) continue;
+      glow(c, x, y, 78, accent + '44');
+      for (const radius of [19, 24, 29]) ring(c, x, y, radius, accent + '96', 1);
+      for (let j = 0; j < 12; j++) {
+        const a = (j * pi) / 6;
+        rect(c, x + Math.cos(a) * 26 - 1, y + Math.sin(a) * 26 - 1, 3, 3, accent);
+      }
+    }
+    if (!m.floor && m.id !== 'cistern') return;
+    const flora = ['p3', 'l3', '', 'p20', 'l7', '', 'l11', 't16', 'l14', 'p28'][i];
+    for (let y = 0; y < m.h; y++)
+      for (let x = 0; x < m.w; x++) {
+        if (!m.walls.has(coord(x, y)) && x && y && x < m.w - 1 && y < m.h - 1) continue;
+        const a = x * T,
+          b = y * T,
+          lip = !m.walls.has(coord(x, y + 1));
+        rect(c, a, b, T, T, '#0d0d1c');
+        if (lip) {
+          this.tile(c, 6, a, b);
+          rect(c, a, b, T, T, floor + '80');
+          rect(c, a, b + 20, T, 4, '#0a0c2288');
+          rect(c, a, b + 24, T, 7, '#08051c60');
+        }
+        const top = lip ? 8 : 24;
+        for (let j = 0; j < 26; j++) {
+          const px = a + r() * 22,
+            py = b + r() * top;
+          rect(c, px, py, 3 + r() * 4, 2, r() < 0.3 ? accent + '42' : floor);
+        }
+        if (lip) {
+          rect(c, a, b + 6, T, 2, accent + 'a0');
+          for (let j = 0; j < 7; j++) rect(c, a + r() * 22, b + 5, 2, r() * 10, accent + '72');
+        }
+        if (i === 3) {
+          // Tie the dynamos together with pipe runs along the foundry walls.
+          const pipe = b + (lip ? 1 : 9);
+          rect(c, a, pipe, T, 8, '#211824');
+          rect(c, a, pipe + 1, T, 5, '#9a532e');
+          rect(c, a, pipe + 2, T, 1, '#ffbc67');
+          rect(c, a + 1, pipe - 1, 4, 10, '#492f2c');
+          rect(c, a + 2, pipe - 1, 2, 8, '#d58c46');
+          if (x % 4 === 2 && !lip && y % 2 === 1) {
+            ring(c, a + 12, pipe + 3, 7, '#372434', 4);
+            ring(c, a + 12, pipe + 3, 7, '#c37e42', 2);
+            oval(c, a + 12, pipe + 3, 4, 4, '#f4d999');
+            rect(c, a + 12, pipe, 1, 4, '#61272c');
+          }
+        } else if (i === 9) {
+          if (lip && x % 4 === 2) this.object(c, flora, a + 12, b + 21, 37);
+        } else if (r() < 0.25) this.object(c, flora, a + 12, b + top + 5, 16 + ~~(r() * 24));
+        if (i === 7 || i === 8) glow(c, a + 8, b + top, 33, accent + '40');
+      }
+  }
+  private meadow(c: C, m: Area, r: () => number) {
+    const i = m.region;
+    const base = [
+      '#467b26',
+      '#203e31',
+      '#8b4020',
+      '#623129',
+      '#145a32',
+      '#b06439',
+      '#6c9fd4',
+      '#1a1122',
+      '#1b1752',
+      '#476d37',
+    ][i];
+    const light = [
+      '#f5df65',
+      '#afff7e',
+      '#ffab38',
+      '#ffdf90',
+      '#c5ff39',
+      '#ffebbd',
+      '#ffffff',
+      '#ff6236',
+      '#64edf3',
+      '#ffe6a4',
+    ][i];
+    for (let n = 0; n < Math.floor((m.w * m.h) / 7); n++) {
+      const x = r() * m.w * T,
+        y = r() * m.h * T;
+      const size = 10 + r() * 53;
+      glow(c, x, y, size, base + '54');
+      for (let j = 0; j < 32; j++) {
+        const a = r() * pi * 2,
+          d = r() * size,
+          px = x + Math.cos(a) * d,
+          py = y + Math.sin(a) * d * 0.62;
+        if (i === 5) {
+          rect(c, px, py + Math.sin(px * 0.06) * 4, 6 + r() * 11, 1, light + '65');
+        } else {
+          rect(c, px, py, 3 + r() * 3, 2, base + '66');
+          rect(c, px + 1, py - 1, 2 + r() * 2, 1, light + (i === 2 ? 'ce' : '65'));
+          if (i === 2 && j % 3 === 0) rect(c, px + 2, py - 2, 3, 2, j % 2 ? '#c14820' : '#e97d25');
+        }
+      }
+    }
+  }
   ground(m: Area) {
     const width = m.w * T,
       height = m.h * T,
@@ -143,7 +286,7 @@ export class Paint {
       }
       if (m.boss || m.room === 'cavern') {
         const tint = [
-          '',
+          '#75c3ce',
           '#5e804f',
           '#995433',
           '#dc7f2d',
@@ -175,10 +318,12 @@ export class Paint {
         for (let b = 0; b < m.h; b++)
           if (a === 0 || b === 0 || b === m.h - 1 || a === m.w - 1) this.tile(c, 6, a * T, b * T);
       for (let x = 0; x < width; x += 24) rect(c, x, 0, 24, 3, '#d1af83');
+      if (m.room === 'cavern' || m.boss) this.vault(c, m, r);
       rect(c, 0, 0, width, height, '#150e2225');
       return;
     }
     for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) this.tile(c, ~~(r() * 4), x * T, y * T);
+    this.meadow(c, m, rand(786 + i));
     // Paint the verge and road in layers, following the same authored coordinates as the map.
     const patterns = [4, 5].map((n) => {
       const a = surface(24, 24);
@@ -232,6 +377,11 @@ export class Paint {
         if (gap < 0) {
           c.fillStyle = patterns[1];
           c.fillRect(x, y, 2, 2);
+          if (i === 7) {
+            const crack = Math.sin(x * 0.08 + Math.sin(y * 0.09)) + Math.cos(y * 0.12 + x * 0.023);
+            if (Math.abs(crack) < 0.14) rect(c, x, y, 2, 2, '#ffb732');
+            else if (crack > 0.58) rect(c, x, y, 2, 2, '#a42d26');
+          }
           if (gap > -4) rect(c, x, y, 2, 2, i === 7 ? '#ffce49' : '#99ece3');
           else if (gap > -10) rect(c, x, y, 2, 2, '#ffffff24');
           if (r() < 0.009) this.ripples.push({ x, y });
@@ -242,6 +392,26 @@ export class Paint {
       const x = Math.round((river(m, y) + 0.5) * T),
         cy = (y + 0.5) * T;
       rect(c, x - 90, cy - 32, 180, 71, '#27203280');
+      if ([3, 7, 8, 9].includes(i)) {
+        // The forge crosses molten stone on a basalt causeway. Deep bridges
+        // use the same arches capped with cold lamps and pale keystones.
+        const lamp = i === 7 ? '#ff952c' : i === 8 ? '#58ebff' : '#ffd990';
+        masonry(c, x - 90, cy - 32, 180, 66, false, r);
+        for (const edge of [-32, 30]) {
+          rect(c, x - 90, cy + edge, 180, 6, '#271b2b');
+          rect(c, x - 90, cy + edge, 180, 2, lamp + '99');
+          for (let n = -90; n <= 90; n += 45) {
+            this.tile(c, 6, x + n - 6, cy + edge - 10, 13, 16);
+            rect(c, x + n - 4, cy + edge - 11, 8, 3, lamp);
+            glow(c, x + n, cy + edge - 10, 15, lamp + '82');
+          }
+        }
+        for (let n = -54; n <= 54; n += 54) {
+          ring(c, x + n, cy, 11, lamp + '69');
+          rect(c, x + n - 2, cy - 2, 4, 4, lamp);
+        }
+        continue;
+      }
       for (let n = -90; n < 90; n += 10) {
         rect(c, x + n, cy - 31, 10, 63, '#5c3530');
         rect(c, x + n, cy - 30, 9, 60, r() > 0.5 ? '#b37345' : '#c38351');
@@ -267,10 +437,10 @@ export class Paint {
       }
     }
     // Edge clusters follow the shore and forest canopy instead of a uniform scatter.
-    for (let n = 0; n < 1300; n++) {
+    for (let n = 0; n < m.w * m.h * 0.49; n++) {
       const x = r() * width,
         y = r() * height;
-      if (m.ground[~~(y / T) * m.w + ~~(x / T)]) continue;
+      if (m.ground[~~(y / T) * m.w + ~~(x / T)] || bridge(m, x / T - 0.5, y / T - 0.5)) continue;
       const shore = water(m, x / T - 0.5, y / T - 0.5);
       if ((shore > 0.9 && r() > 0.19) || shore < 0.26) continue;
       if (i === 6 || i === 7 || i === 8)
@@ -278,10 +448,10 @@ export class Paint {
       else if (i === 5) this.object(c, r() > 0.6 ? 't10' : 'p3', x, y, 8 + ~~(r() * 8));
       else this.object(c, r() < 0.4 ? 'p1' : 'p2', x, y, 7 + ~~(r() * 12));
     }
-    for (let n = 0; n < 3100; n++) {
+    for (let n = 0; n < m.w * m.h; n++) {
       const x = ~~(r() * width),
         y = ~~(r() * height);
-      if (m.ground[~~(y / T) * m.w + ~~(x / T)]) continue;
+      if (m.ground[~~(y / T) * m.w + ~~(x / T)] || bridge(m, x / T - 0.5, y / T - 0.5)) continue;
       if (r() < 0.23 && [0, 1, 2, 4, 9].includes(i)) {
         for (let k = 0; k < 3; k++) {
           const a = x + r() * 11,
@@ -291,14 +461,50 @@ export class Paint {
         }
       } else rect(c, x, y, i === 5 ? 10 : 3, 1, '#ffffff35');
     }
-    if (!i)
-      for (let y = 23; y <= 26; y++)
-        for (let x = 14; x <= 19; x++) {
-          rect(c, x * T, y * T, 24, 24, '#9d623f');
-          rect(c, x * T, y * T, 24, 3, '#754534');
-          rect(c, x * T, y * T + 4, 24, 2, '#d79356');
-          for (let k = 0; k < 16; k++) rect(c, x * T + r() * 22, y * T + 6 + r() * 16, 3, 1, '#69373066');
+    if (m.id === 'fields') {
+      // Cut four rounded beds into the meadow, leaving tufts along the margins.
+      for (let row = 0; row < 4; row++) {
+        const cy = (23.5 + row) * T + 4;
+        for (let j = -12; j < 12; j++) {
+          const edge = Math.max(0, Math.abs(j) - 6) ** 1.45;
+          const start = 14 * T + edge + r() * 4,
+            end = 20 * T - edge - r() * 4;
+          for (let x = start; x < end; x += 2) {
+            const y = cy + j;
+            const rim = Math.min(x - start, end - x, 12 - Math.abs(j));
+            const band = j + Math.sin(x * 0.14) * 1.2 + r() * 2;
+            const color =
+              rim < 1.5
+                ? '#745332'
+                : band < -7
+                  ? '#966040'
+                  : band < -4
+                    ? '#cf9056'
+                    : band < 3
+                      ? '#b97848'
+                      : band < 7
+                        ? '#975536'
+                        : '#774332';
+            rect(c, x, y, 3, 1, color);
+            if (r() < 0.13) rect(c, x, y, 1 + r() * 3, 1, r() < 0.48 ? '#ffca7766' : '#48253655');
+          }
         }
+        for (let n = 0; n < 40; n++) {
+          const x = 14 * T + 5 + r() * 134,
+            y = cy - 6 + r() * 13;
+          rect(c, x - 1, y, 4, 2, '#7d432d');
+          rect(c, x, y - 1, 3, 2, '#d9965a');
+          rect(c, x, y - 1, 2, 1, '#ebae6d');
+        }
+        for (let n = 0; n < 28; n++) {
+          const x = (n % 2 ? 14 : 20) * T + r() * 9 - 5,
+            y = cy - 11 + r() * 23;
+          rect(c, x - 1, y, 3, 2, '#536b2e');
+          rect(c, x, y - 2, 1, 3, '#b4ce50');
+          rect(c, x + 2, y - 1, 1, 2, '#83a334');
+        }
+      }
+    }
   }
   draw(c: C) {
     const g = this.game,
@@ -334,18 +540,37 @@ export class Paint {
         m.region === 7 ? '#ffcb4e' : '#dbfffaaf',
       );
     }
-    if ([1, 4, 6, 8].includes(m.region) && m.water.length) {
+    if ([0, 1, 2, 4, 6, 7, 8].includes(m.region) && m.water.length) {
+      const lava = m.region === 7,
+        ice = m.region === 6;
       const y = (m.region === 4 ? 10 : 6) * T,
         x = (river(m, y / T) + 0.5) * T;
-      for (let j = -27; j < 28; j += 2) {
-        rect(c, x + j, y - 37, 2, 44, j % 3 ? '#5dc3dc' : '#8cf3ff');
-        rect(c, x + j, y - 37 + ((t * 72 + j * j) % 36), 2, 10, '#d9ffff');
-        oval(c, x + j, y + 6 + Math.sin(j + t * 5) * 2, 4, 3, '#eaffffbb');
+      this.object(c, lava ? 'l13' : ice ? 'l11' : 'l2', x, y + 17, 114);
+      for (let j = -14; j <= 14; j += 2) {
+        rect(c, x + j, y - 32 + ((t * 62 + j * j) % 34), 2, 8, lava ? '#ffbe5cbd' : '#e1ffffb0');
+        oval(c, x + j, y + 6 + Math.sin(j + t * 5) * 2, 4, 3, lava ? '#ffae3aa3' : '#eaffffbb');
+      }
+      glow(c, x, y + 5, 52, lava ? '#ff43006e' : '#96f8ff52');
+    }
+    for (const p of m.hazards ?? []) {
+      if (s.flags['clear-' + m.floor]) continue;
+      const color = m.region === 6 || m.region === 4 ? '#67eaff' : '#ff7535';
+      ring(c, X(p), Y(p), 33, color, 1);
+      if (g.hot(p)) {
+        glow(c, X(p), Y(p), 49, color + 'cc');
+        for (let j = 0; j < 17; j++)
+          rect(c, X(p) + Math.sin(j * 3.61) * 27, Y(p) + 10 - ((t * 47 + j * 7) % 40), 2, 8, color);
       }
     }
     const target = g.target;
     for (const o of g.path) oval(c, X(o), Y(o), 2, 2, '#fff3a9bd');
-    type Draw = Prop & { id?: string; kind?: string; enemy?: (typeof g.enemies)[number] };
+    type Draw = Prop & {
+      walking?: boolean;
+      left?: boolean;
+      id?: string;
+      kind?: string;
+      enemy?: (typeof g.enemies)[number];
+    };
     const direction =
       Math.abs(Math.sin(g.facing)) > 0.7 ? (Math.sin(g.facing) > 0 ? 0 : 8) : Math.cos(g.facing) < 0 ? 4 : 12;
     const heroFrame = 'h' + (direction + (g.moving ? Math.floor(t * 10) % 4 : 0));
@@ -354,7 +579,14 @@ export class Paint {
       ...g.objects,
       ...g.enemies
         .filter((e) => e.hp > 0)
-        .map((e) => ({ ...e, enemy: e, sprite: 'c' + e.skin, size: e.boss ? 68 : 32 })),
+        .map((e) => {
+          const index = e.skin - 12;
+          const cycle = e.moving || e.skin === 21 || e.skin === 19 ? Math.floor(t * 8) % 4 : e.wind ? 2 : 0;
+          const sprite =
+            index < 12 ? ['z', 's', 'n'][Math.floor(index / 4)] + ((index % 4) * 4 + cycle) : 'c' + e.skin;
+          const height = [32, 21, 19, 20, 31, 21, 24, 30, 32, 20, 34, 32][index] ?? 32;
+          return { ...e, enemy: e, sprite, size: e.boss ? 68 : height };
+        }),
       { x: s.x, y: s.y, sprite: heroFrame, size: 35, id: 'kael' },
     ];
     if (s.companion) actors.push({ ...s.companion, sprite: 'c1', size: 34, id: 'ally' });
@@ -367,10 +599,26 @@ export class Paint {
       if (x < this.left - 130 || y < this.top - 20 || x > this.left + 770 || y > this.top + 550) continue;
       const hero = a.id === 'kael',
         ally = a.id === 'ally',
-        moving = (hero && g.moving) || (ally && g.moving && !g.held),
-        tree = k.startsWith('t') && k !== 'turnip',
+        moving = (hero && g.moving) || (ally && g.allyMoving) || a.walking,
+        tree = (k.startsWith('t') && k !== 'turnip') || k.startsWith('l'),
         house = k.startsWith('b') && k !== 'block';
-      if (k === 'cliff' || k === 'wall' || k === 'stairs') {
+      if (k === 'wall' && (m.floor || m.id === 'cistern')) continue;
+      if (k === 'cliff') {
+        this.tile(c, 6, x - 12, y - h + 6, 24, h);
+        this.tile(c, 0, x - 12, y - h + 3, 24, 7);
+        for (let n = 0; n < 24; n += 3)
+          rect(
+            c,
+            x - 12 + n,
+            y - h + 8,
+            3,
+            2 + Math.sin(x + n) * 2,
+            m.region === 6 ? '#d8efff' : m.region === 7 ? '#9c5640' : '#34433377',
+          );
+        rect(c, x - 12, y + 3, 24, 4, '#17172c5c');
+        continue;
+      }
+      if (k === 'wall' || k === 'stairs') {
         this.tile(c, k === 'stairs' ? 7 : 6, x - 12, y - h + 6, 24, h);
         continue;
       }
@@ -403,12 +651,22 @@ export class Paint {
         continue;
       }
       if (k === 'turnip') {
-        if (!s.flags.crop) {
-          oval(c, x, y - 1, 8, 3, '#643931');
-          oval(c, x, y - 4, 5, 4, '#f6d7ae');
-          rect(c, x - 4, y - 7, 8, 3, '#c16e89');
-          rect(c, x - 3, y - 7, 3, 1, '#fff4cf');
-          this.object(c, 'p2', x, y - 6, 12);
+        const v = (a.x * 7 + a.y * 17) % 11,
+          px = x + (v % 5) - 2,
+          py = y + (v % 3) - 2;
+        if (!s.flags.crop || v < 3) {
+          const size = v < 3 ? 3 : 5;
+          oval(c, px, py, 8, 3, '#69372b');
+          oval(c, px, py - 2, size + 1, 4, '#693041');
+          oval(c, px, py - 2, size, 3, '#ffe4ad');
+          rect(c, px - size, py - 5, size * 2, 3, '#ce6885');
+          rect(c, px - size + 1, py - 4, 3, 2, '#ffa3a2');
+          this.object(c, 'p2', px, py - 4, 9 + (v % 6), !!(v % 2));
+          rect(c, px - size - 1, py, size + 1, 2, '#a55d3c');
+          rect(c, px - 3, py, 2, 1, '#eb9f5d');
+        } else {
+          oval(c, px, py, 5, 2, '#67372d');
+          rect(c, px - 4, py + 2, 7, 1, '#cd8752');
         }
         continue;
       }
@@ -423,7 +681,15 @@ export class Paint {
           house ? 12 : tree ? 8 : 4,
           '#15112e4d',
         );
-      if (k === 'p11' || k === 'p9' || k === 't17' || k === 't18' || k === 't14')
+      if (
+        k === 'p11' ||
+        k === 'p9' ||
+        k === 't17' ||
+        k === 't18' ||
+        k === 't14' ||
+        k === 'l14' ||
+        k === 'l15'
+      )
         glow(c, x, y - h * 0.6, h * 0.95, k === 'p11' ? '#ff8d38a8' : '#58dfff85');
       if (hero) oval(c, x, y - 1, 13, 4, '#ffdb6e88');
       if (a.enemy?.burn) glow(c, x, y - h / 2, 32, '#ff612bb0');
@@ -435,13 +701,25 @@ export class Paint {
       }
       const hidden =
         (tree || house) && s.y < a.y && s.y > a.y - h / T && Math.abs(s.x - a.x) < (h / T) * 0.53;
+      const skin = k === 'c23' ? 12 : Number(k.slice(1));
+      const resident =
+        k.startsWith('c') &&
+        skin > 0 &&
+        skin <= 12 &&
+        !a.enemy &&
+        (ally || ['talk', 'forge', 'inn', 'shop'].includes(a.kind ?? ''));
+      const frame = resident
+        ? ['v', 'w', 'a'][Math.floor((skin - 1) / 4)] +
+          (((skin - 1) % 4) * 4 + (moving ? Math.floor(t * (ally ? 10 : 7)) % 4 : 1))
+        : k;
+      const breath = resident && !moving && Math.sin(t * 2.7 + a.x) > 0.55 ? 1 : 0;
       this.object(
         c,
-        k,
+        frame,
         x,
         y - (moving ? Math.abs(Math.round(Math.sin(t * 16) * 3)) : 0),
-        h,
-        ally && Math.cos(g.facing) < -0.1,
+        h + breath,
+        ally ? g.allyLeft : !!a.left,
         hidden ? 0.45 : a.kind === 'loot' && a.id && s.flags[a.id] ? 0.45 : 1,
         hero && g.roll
           ? g.roll * 29
@@ -458,6 +736,16 @@ export class Paint {
         rect(c, x - 14, y - h - 5, (28 * a.enemy.hp) / a.enemy.max, 2, '#ff6857');
       }
       if (k === 'p11') glow(c, x, y - h * 0.75, 9 + Math.sin(t * 9) * 2, '#ffdd61cc');
+      if (a.kind === 'mechanism' && a.id && s.flags[a.id]) {
+        ring(c, x, y - 6, 20, '#71ffca', 2);
+        glow(c, x, y - 16, 33, '#8dffd984');
+      }
+      if (a.id?.startsWith('tale-') && a.id.endsWith('-0') && !s.flags[a.id]) {
+        const py = y - h - 13 + Math.sin(t * 3) * 2;
+        ring(c, x, py, 5, '#35203d', 3);
+        ring(c, x, py, 5, '#85e8fa', 1.6);
+        rect(c, x - 1, py - 1, 2, 2, '#fcf6a7');
+      }
       if (a.kind === 'loot' && a.id && !s.flags[a.id]) {
         const pulse = Math.sin(t * 5);
         rect(c, x - 3, y - h - 4, 7, 1, '#fff5b5');
