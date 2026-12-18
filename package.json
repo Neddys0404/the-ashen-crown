@@ -1,0 +1,22 @@
+{
+  "name": "the-ashen-crown",
+  "version": "1.0.0",
+  "description": "Browser-based 2D Action RPG - The Ashen Crown",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest"
+  },
+  "dependencies": {
+    "phaser": "^3.80.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "puppeteer": "^26.2.0",
+    "typescript": "^5.3.3",
+    "vite": "^5.0.11",
+    "vitest": "^1.2.0"
+  }
+}
