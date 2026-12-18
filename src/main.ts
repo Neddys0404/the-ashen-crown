@@ -1,34 +1,17 @@
 import Phaser from 'phaser';
-import { GameConfig } from './config/GameConfig';
-import { BootScene } from './scenes/BootScene';
-import { PreloadScene } from './scenes/PreloadScene';
-import { MainMenuScene } from './scenes/MainMenuScene';
+import '@fontsource/cinzel/latin-700.css';
+import '@fontsource/alegreya/latin-500.css';
+import '@fontsource/pixelify-sans/latin-500.css';
+import './style.css';
 import { GameScene } from './scenes/GameScene';
-import { UIScene } from './scenes/UIScene';
-
-const config: Phaser.Types.Core.GameConfig = {
-  type: Phaser.AUTO,
-  width: GameConfig.WIDTH,
-  height: GameConfig.HEIGHT,
+new Phaser.Game({
+  type: Phaser.CANVAS,
+  width: 640,
+  height: 360,
   parent: 'game-container',
-  backgroundColor: '#1a1410',
+  backgroundColor: '#10101c',
   pixelArt: true,
   roundPixels: true,
-  physics: {
-    default: 'arcade',
-    arcade: {
-      gravity: { x: 0, y: 0 },
-      debug: false
-    }
-  },
-  scale: {
-    mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH
-  },
-  scene: [BootScene, PreloadScene, MainMenuScene, GameScene, UIScene]
-};
-
-const game = new Phaser.Game(config);
-
-// Expose for debugging/testing
-(window as any).__game = game;
+  scene: [GameScene],
+  audio: { noAudio: true },
+});

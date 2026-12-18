@@ -1,372 +1,218 @@
-const puppeteer = require('puppeteer');
-const path = require('path');
-const http = require('http');
-const fs = require('fs');
-
-// Simple static server for dist/
-const server = http.createServer((req, res) => {
-  let filePath = path.join(__dirname, '..', 'dist', req.url === '/' ? 'index.html' : req.url.split('?')[0]);
-  const ext = path.extname(filePath);
-  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
-  fs.readFile(filePath, (err, data) => {
-    if (err) { res.writeHead(404); res.end('not found'); return; }
-    res.writeHead(200, { 'Content-Type': types[ext] || 'application/octet-stream' });
-    res.end(data);
-  });
+// Production playthrough. Use visible buttons, movement, contextual prompts and combat keys.
+// Autosave reads check results only. No scene access, teleports or writes to game state.
+require('./browser.cjs')(
+  async ({ page, shot, press, click, wait, state, modal, close, prompt, delay, assert }) => {
+    const hud = () => page.$eval('#hud', (h) => ({ ...h.dataset }));
+    const rest = async () => {
+      await delay(160);
+      await wait(
+        () =>
+          document.querySelector('#hud').dataset.walking === 'false' ||
+          document.querySelector('#overlay').className !== '',
+      );
+      await delay(130);
+      if ((await modal()) === 'dead') throw Error('Died on route');
+    };
+    async function walk(id) {
+      await press('m');
+      await click('open/local');
+      await click('walk/' + id);
+      await rest();
+      assert.equal((await hud()).near, id, 'walk to ' + id);
+    }
+    async function use(id) {
+      await walk(id);
+      await press('e');
+    }
+    async function visit(id) {
+      const start = (await state()).map;
+      await use('door-' + id);
+      await close();
+      assert.equal((await state()).map, id);
+      await shot(id);
+      if (['farm', 'smith', 'court'].includes(id)) {
+        await press('Escape');
+        await click('open/save');
+        await click('slot/1');
+        await page.reload({ waitUntil: 'networkidle0' });
+        await click('open/load');
+        await click('slot/1');
+        assert.equal((await state()).map, id);
+      }
+      await use(id + '-host');
+      if ((await modal()) === 'shop') {
+        await shot('merchant');
+        if (id === 'store') {
+          await click('buy/stamina_tonic');
+          await click('sell/stamina_tonic');
+          await click('sell/healing_draught');
+          await click('buy/hooded_cloak');
+        }
+        if (id === 'smith') {
+          await click('buy/shadow_crystal');
+        }
+        await press('Escape');
+        if (id === 'store') {
+          await press('i');
+          await click('equip/hooded_cloak');
+          await press('Escape');
+        }
+      } else if ((await modal()) === 'rest') await click('rest');
+      else {
+        assert.equal(await modal(), 'dialogue');
+        await close();
+      }
+      await use('exit');
+      await close();
+      assert.equal((await state()).map, start);
+      console.log('Entered and returned', id);
+    }
+    const houses = {
+      fields: ['farm', 'inn', 'store'],
+      woods: ['lodge'],
+      autumn: ['chapel'],
+      works: ['smith', 'clock'],
+      desert: ['bazaar', 'sunhouse'],
+      ice: ['hearth'],
+      deep: ['archive'],
+      palace: ['court', 'barracks'],
+    };
+    const handled = new Set();
+    const current = await state();
+    if (process.env.RESUME === '1' && current) {
+      await click('open/load');
+      await click('slot/0');
+      handled.add(current.map);
+    } else {
+      await click('new');
+      await close();
+    }
+    let last = '';
+    for (let j = 0; j < 125; j++) {
+      await close();
+      const s = await state(),
+        m = s.map,
+        goal = (await hud()).goal;
+      if (last !== m) {
+        console.log('Map', m);
+        last = m;
+      }
+      if (!handled.has(m)) {
+        handled.add(m);
+        if (!m.endsWith('-vault')) {
+          if (!process.env.QUICK)
+            for (const id of houses[m] || []) if (!s.visited.includes(id)) await visit(id);
+          if (!process.env.QUICK) {
+            await use(
+              'stone' +
+                [
+                  'fields',
+                  'woods',
+                  'autumn',
+                  'works',
+                  'jungle',
+                  'desert',
+                  'ice',
+                  'lava',
+                  'deep',
+                  'palace',
+                ].indexOf(m),
+            );
+            await press('Escape');
+          }
+          await shot(m);
+        } else {
+          await shot(m);
+          if (m === 'hart-vault') {
+            await press('Escape');
+            await click('open/save');
+            await click('slot/2');
+            await press('Escape');
+            await click('open/load');
+            await click('slot/2');
+            assert.equal((await state()).map, m);
+          }
+        }
+      }
+      console.log(s.step, m, goal);
+      if (m === 'fields' && goal === 'road1' && !process.env.QUICK && !s.visited.includes('hall'))
+        await visit('hall');
+      if (m.endsWith('vault') && goal === m.split('-')[0]) {
+        await press('g');
+        await rest();
+        await shot('boss-' + goal);
+        for (let i = 0; i < 85; i++) {
+          if (await modal()) break;
+          if (i > 0 && i % 10 === 0) await press('g');
+          if (i % 6 === 0 && s.companion) await press('r');
+          if (i % 6 === 0 && s.flags.captive) await press('3');
+          if (i % 3 === 0 && s.flags.brass) await press('2');
+          if (i % 4 === 0) await press('q');
+          await press('j');
+          if (i === 10 || i === 20) await press('f');
+          await delay(155);
+        }
+        assert.ok((await state()).flags[goal], 'boss defeated ' + goal);
+        await close();
+        if (!process.env.QUICK) {
+          await use(m + '-cache');
+          assert.ok((await state()).flags[m + '-cache']);
+          if (goal === 'brass') {
+            await press('i');
+            await click('equip/star_metal_blade');
+            await press('Escape');
+          }
+        }
+        continue;
+      }
+      if (goal === 'hint') {
+        for (const n of m === 'brass-vault' ? [1, 0, 2] : [0, 2, 1]) {
+          await use('bell' + n);
+        }
+        assert.ok((await state()).flags['open-' + m]);
+        continue;
+      }
+      await press('g');
+      await rest();
+      const h = await hud();
+      assert.equal(h.near, goal, 'expected ' + goal + ' but saw ' + (await prompt()));
+      if (goal === 'altar') {
+        await press('Escape');
+        await click('open/save');
+        await click('slot/3');
+      }
+      if (
+        goal === 'lyssara' ||
+        goal === 'well' ||
+        goal === 'levy' ||
+        goal === 'captain' ||
+        goal === 'keeper' ||
+        goal === 'names'
+      )
+        await shot('quest-' + goal);
+      await press(goal === 'sun' ? 'r' : goal === 'frost' ? '2' : 'e');
+      if (goal === 'altar') {
+        assert.equal(await modal(), 'choice');
+        await shot('choice');
+        await click('final/free');
+        await shot('ending');
+        assert.equal((await state()).ending, 'free');
+        assert.equal((await state()).step, 25);
+        await click('title');
+        await click('open/load');
+        await click('slot/3');
+        await press('4');
+        await click('final/bind');
+        await shot('watch');
+        assert.equal((await state()).ending, 'bind');
+        console.log('Reached credits through normal play.', (await state()).visited);
+        return;
+      }
+      await close();
+    }
+    throw Error('Did not reach the ending');
+  },
+).catch((e) => {
+  console.error(e);
+  process.exit(1);
 });
-
-(async () => {
-  await new Promise(r => server.listen(8899, r));
-  const browser = await puppeteer.launch({
-    headless: 'new',
-    args: ['--no-sandbox', '--disable-gpu', '--use-gl=swiftshader']
-  });
-  const page = await browser.newPage();
-  const errors = [];
-  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
-  page.on('pageerror', err => errors.push('PAGE ERROR: ' + err.message));
-
-  await page.setViewport({ width: 1280, height: 720 });
-  await page.goto('http://localhost:8899', { waitUntil: 'networkidle0', timeout: 30000 });
-  await new Promise(r => setTimeout(r, 3000));
-
-  const results = {};
-
-  // 1. Game boots and canvas exists
-  results.canvasExists = await page.evaluate(() => !!document.querySelector('canvas'));
-
-  // 2. Main menu shows
-  results.mainMenuLoaded = await page.evaluate(() => {
-    const g = window.__game;
-    return g && g.scene.isActive('MainMenuScene');
-  });
-
-  // 3. Click "New Game" -> GameScene active
-  await page.evaluate(() => {
-    const g = window.__game;
-    g.scene.start('GameScene');
-  });
-  await new Promise(r => setTimeout(r, 2000));
-  results.gameSceneActive = await page.evaluate(() => {
-    const g = window.__game;
-    return g.scene.isActive('GameScene');
-  });
-
-  // 4. Player exists and animations registered
-  results.playerExists = await page.evaluate(() => {
-    const g = window.__game;
-    const gs = g.scene.getScene('GameScene');
-    return !!gs.player && gs.player.active;
-  });
-  results.animationsExist = await page.evaluate(() => {
-    const g = window.__game;
-    const keys = ['player_idle','player_walk','player_attack','player_dodge','enemy_idle','npc_idle'];
-    return keys.every(k => g.anims.exists(k));
-  });
-
-  // 5. Movement works - record position, press D, check x changed
-  const posBefore = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    return { x: gs.player.x, y: gs.player.y };
-  });
-  await page.keyboard.down('d');
-  await new Promise(r => setTimeout(r, 500));
-  await page.keyboard.up('d');
-  const posAfter = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    return { x: gs.player.x, y: gs.player.y };
-  });
-  results.movementWorks = posAfter.x > posBefore.x + 10;
-
-  // 6. Dodge goes in facing direction (moved right, so should dodge right)
-  const dodgeBefore = await page.evaluate(() => window.__game.scene.getScene('GameScene').player.x);
-  await page.keyboard.press('Space');
-  await new Promise(r => setTimeout(r, 400));
-  const dodgeAfter = await page.evaluate(() => window.__game.scene.getScene('GameScene').player.x);
-  results.dodgeGoesRight = dodgeAfter > dodgeBefore + 20;
-
-  // Helper to close any open dialogue (click it like a player would)
-  const closeDialogue = async () => {
-    await page.evaluate(() => {
-      const box = document.getElementById('dialogue-box');
-      if (box && box.style.display !== 'none') box.click();
-    });
-    await new Promise(r => setTimeout(r, 300));
-  };
-
-  // 7. Quest: talk to villager 1 (henrik at 250,300). Teleport player next to him.
-  await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    gs.player.setPosition(260, 310);
-  });
-  await new Promise(r => setTimeout(r, 400));
-  await page.keyboard.press('e');
-  await new Promise(r => setTimeout(r, 600));
-  results.questAfterFirstVillager = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    const q = gs.questSystem.getQuest('chapter1_a_day_in_the_dirt');
-    return q ? q.objectives[0].current : -1;
-  });
-
-  // 8. Talk to SAME villager again - should NOT increment
-  await closeDialogue();
-  await page.keyboard.press('e');
-  await new Promise(r => setTimeout(r, 600));
-  await closeDialogue();
-  results.questAfterSameVillagerTwice = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    const q = gs.questSystem.getQuest('chapter1_a_day_in_the_dirt');
-    return q ? q.objectives[0].current : -1;
-  });
-
-  // 9. Talk to villager 2 (maria at 500,500) - should increment to 2
-  await closeDialogue();
-  await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    gs.player.setPosition(510, 510);
-  });
-  await new Promise(r => setTimeout(r, 400));
-  await page.keyboard.press('e');
-  await new Promise(r => setTimeout(r, 600));
-  await closeDialogue();
-  results.questAfterSecondVillager = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    const q = gs.questSystem.getQuest('chapter1_a_day_in_the_dirt');
-    return q ? q.objectives[0].current : -1;
-  });
-
-  // 10. Talk to villager 3 (tomas at 850,350) - quest should COMPLETE at 3
-  await closeDialogue();
-  await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    gs.player.setPosition(860, 360);
-  });
-  await new Promise(r => setTimeout(r, 400));
-  await page.keyboard.press('e');
-  await new Promise(r => setTimeout(r, 600));
-  results.questCompleted = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    const q = gs.questSystem.getQuest('chapter1_a_day_in_the_dirt');
-    return q ? q.completed : false;
-  });
-  await closeDialogue();
-
-  // 11. Pause menu opens with Esc
-  await page.keyboard.press('Escape');
-  await new Promise(r => setTimeout(r, 300));
-  results.pauseMenuOpens = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    return gs.pauseMenu !== null;
-  });
-
-  // 12. Save & exit works
-  await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    gs.saveAndExit();
-  });
-  await new Promise(r => setTimeout(r, 1500));
-  results.saveAndExitWorks = await page.evaluate(() => {
-    const g = window.__game;
-    const saved = localStorage.getItem('ashen-crown-save-slot-1');
-    return g.scene.isActive('MainMenuScene') && saved !== null;
-  });
-
-  // 13. Journal opens with Tab
-  await page.evaluate(() => window.__game.scene.start('GameScene'));
-  await new Promise(r => setTimeout(r, 1500));
-  await page.keyboard.press('Tab');
-  await new Promise(r => setTimeout(r, 300));
-  results.journalOpens = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    return gs.journalMenu !== null;
-  });
-  await page.keyboard.press('Tab');
-
-  // 14. Map opens with M (ensure journal closed first)
-  await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    if (gs.journalMenu) { gs.journalMenu.destroy(); gs.journalMenu = null; }
-  });
-  await new Promise(r => setTimeout(r, 200));
-  await page.keyboard.press('m');
-  await new Promise(r => setTimeout(r, 400));
-  results.mapOpens = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    return gs.mapMenu !== null;
-  });
-  await page.keyboard.press('m');
-
-  // 15. Inventory opens with I (ensure journal closed first)
-  await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    if (gs.journalMenu) { gs.journalMenu.destroy(); gs.journalMenu = null; }
-    if (gs.mapMenu) { gs.mapMenu.destroy(); gs.mapMenu = null; }
-    if (gs.inventoryMenu) { gs.inventoryMenu.destroy(); gs.inventoryMenu = null; }
-  });
-  await new Promise(r => setTimeout(r, 200));
-  await page.keyboard.press('i');
-  await new Promise(r => setTimeout(r, 400));
-  results.inventoryOpens = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    return gs.inventoryMenu !== null;
-  });
-  await page.keyboard.press('i');
-
-  // 16. Player death: set health to 0 via damage
-  await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    gs.player.invulnerable = false;
-    gs.player.takeDamage(999);
-  });
-  await new Promise(r => setTimeout(r, 500));
-  results.playerDeathWorks = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    return gs.isGameOver === true;
-  });
-
-  // 17. Main menu buttons functional (Settings, Controls, Credits)
-  await page.evaluate(() => window.__game.scene.start('MainMenuScene'));
-  await new Promise(r => setTimeout(r, 1000));
-  // Click Settings button - find it by position (index 3, y=320+3*60=500)
-  await page.evaluate(() => {
-    const g = window.__game;
-    const menu = g.scene.getScene('MainMenuScene');
-    // Find the settings text object and fire pointerdown
-    menu.children.list.forEach(child => {
-      if (child.text === 'Settings') child.emit('pointerdown');
-    });
-  });
-  await new Promise(r => setTimeout(r, 300));
-  results.settingsMenuWorks = await page.evaluate(() => {
-    const menu = window.__game.scene.getScene('MainMenuScene');
-    // Check if a container was added (settings menu)
-    return menu.children.list.some(c => c.type === 'Container');
-  });
-
-
-  // 18. Enemy AI: enemy should move toward player when close
-  await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    // Place player near an enemy to trigger pursuit
-    const enemy = gs.enemies[0];
-    gs.player.setPosition(enemy.x - 100, enemy.y);
-  });
-  await new Promise(r => setTimeout(r, 1500)); // wait for alert + pursue
-  const enemyMoved = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    const enemy = gs.enemies[0];
-    // Enemy should have moved toward player (x decreased or got closer)
-    const dist = Phaser.Math.Distance.Between(gs.player.x, gs.player.y, enemy.x, enemy.y);
-    return { dist, aiState: enemy.aiState };
-  });
-  results.enemyPursuesPlayer = enemyMoved.dist < 150; // should close distance
-
-  // 19. Contact damage: bumping into enemy hurts player
-  await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    const enemy = gs.enemies[0];
-    gs.player.invulnerable = false;
-    const startHealth = gs.player.health;
-    // Teleport player directly onto the enemy
-    gs.player.setPosition(enemy.x, enemy.y);
-    return startHealth;
-  });
-  await new Promise(r => setTimeout(r, 1200)); // wait for contact damage tick
-  results.contactDamageWorks = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    return gs.player.health < 100;
-  });
-
-  // 20. Knockback decay: enemy should not slide forever after being hit
-  await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    const enemy = gs.enemies[0];
-    enemy.takeDamage(10); // triggers knockback
-  });
-  // Sample velocity shortly after knockback starts (within the 200ms decay window)
-  await new Promise(r => setTimeout(r, 100));
-  const velocityDuringKnockback = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    const enemy = gs.enemies[0];
-    return enemy.body.velocity.length();
-  });
-  await new Promise(r => setTimeout(r, 150)); // now past the 200ms knockback window
-  const velocityAfterKnockback = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    const enemy = gs.enemies[0];
-    return enemy.body.velocity.length();
-  });
-  // Velocity should decay: lower after knockback window than during
-  results.knockbackDecays = velocityAfterKnockback <= velocityDuringKnockback;
-
-  // 21. House exists with proper texture
-  results.houseExists = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    return gs.houseCollision !== null && gs.houseCollision.texture.key === 'house';
-  });
-
-  // 22. House has collision (player can't walk through)
-  await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    // Place player left of house and try to walk right into it
-    gs.player.setPosition(600, 250);
-  });
-  await page.keyboard.down('d');
-  await new Promise(r => setTimeout(r, 1000));
-  await page.keyboard.up('d');
-  results.houseBlocksPlayer = await page.evaluate(() => {
-    const gs = window.__game.scene.getScene('GameScene');
-    // House is at x=700 with width 120, so player should be stopped before ~640
-    return gs.player.x < 660;
-  });
-
-  console.log('\n=== TEST RESULTS ===');
-
-  // Expected values: true for booleans, specific numbers for quest progress
-  const expected = {
-    canvasExists: true,
-    mainMenuLoaded: true,
-    gameSceneActive: true,
-    playerExists: true,
-    animationsExist: true,
-    movementWorks: true,
-    dodgeGoesRight: true,
-    questAfterFirstVillager: 1,      // 1st unique villager -> progress 1
-    questAfterSameVillagerTwice: 1,  // same villager again -> still 1 (no double count)
-    questAfterSecondVillager: 2,     // 2nd unique villager -> progress 2
-    questCompleted: true,            // 3rd villager -> quest complete
-    pauseMenuOpens: true,
-    saveAndExitWorks: true,
-    journalOpens: true,
-    mapOpens: true,
-    inventoryOpens: true,
-    playerDeathWorks: true,
-    settingsMenuWorks: true,
-    enemyPursuesPlayer: true,
-    contactDamageWorks: true,
-    knockbackDecays: true,
-    houseExists: true,
-    houseBlocksPlayer: true
-  };
-
-  let pass = 0, fail = 0;
-  for (const [k, v] of Object.entries(results)) {
-    const exp = expected[k];
-    const ok = v === exp;
-    const status = ok ? 'PASS' : 'FAIL';
-    if (ok) pass++; else fail++;
-    console.log(`${status}: ${k} = ${JSON.stringify(v)} (expected ${JSON.stringify(exp)})`);
-  }
-  console.log(`\n${pass} passed, ${fail} failed`);
-
-  if (errors.length > 0) {
-    console.log('\n=== CONSOLE ERRORS ===');
-    errors.forEach(e => console.log('  ' + e));
-  } else {
-    console.log('\nNo console errors.');
-  }
-
-  await browser.close();
-  server.close();
-  process.exit(fail > 0 ? 1 : 0);
-})().catch(e => { console.error('Test harness error:', e); process.exit(1); });

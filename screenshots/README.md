@@ -1,0 +1,38 @@
+# The Ashen Crown • Gameplay gallery
+
+Captured in Chromium at 1280 × 720. The last section reveals the ending.
+
+[Title screen](title.png) · [Prologue](intro.png) · [Conversation](talk.png) · [King’s levy](quest-levy.png) · [The well](quest-well.png) · [Meeting Lyssara](quest-lyssara.png)
+
+| Region | Settlements and places of interest |
+| --- | --- |
+| [Turnip Fields](fields.png) | [Farm](farm.png) · [Inn](inn.png) · [Shop](store.png) · [Tax hall](hall.png) |
+| [Blackthorn Woods](woods.png) | [Ranger’s lodge](lodge.png) · [Rootwater Passage](passage.png) |
+| [Autumn Forest](autumn.png) | [Copperleaf chapel](chapel.png) · [Shrine of names](quest-names.png) |
+| [Sparksprocket](works.png) | [Blacksmith](smith.png) · [Clockworks](clock.png) |
+| [Tropical Wilderness](jungle.png) | [River keeper](quest-keeper.png) · [Temple approach](temple.png) |
+| [Sunfall Desert](desert.png) | [The Blue Caravan](bazaar.png) · [House of Salt](sunhouse.png) |
+| [Frozen Tundra](ice.png) | [Last Hearth](hearth.png) |
+| [Volcanic Wasteland](lava.png) | [Ashen Keep](cinder-vault.png) |
+| [Underdark](deep.png) | [Violet Archive](archive.png) |
+| [Sunspire Palace](palace.png) | [Hall of Petitions](court.png) · [City Watch](barracks.png) · [Palace entrance](sunspire.png) |
+
+| Trial | Encounter |
+| --- | --- |
+| [Thornbarrow Cave](hart-vault.png) | [The Blind Hart](boss-hart.png) |
+| [The Iron Foundry](brass-vault.png) | [Brass Gaoler](boss-brass.png) |
+| [Temple of Tides](coil-vault.png) | [Guardian of the Flood](boss-coil.png) |
+| [Shattered Peaks Cave](captive-vault.png) | [Frost jailer](boss-captive.png) |
+| [Ashen Keep](cinder-vault.png) | [Lord of Cinders](boss-cinder.png) |
+| [Vault of Years](shade-vault.png) | [The Bound Shadow](boss-shade.png) |
+| [Hollow Altar](priest-vault.png) | [The High Priest](boss-priest.png) |
+
+## Menus
+
+[World map](atlas.png) · [Waystones](travel.png) · [Inventory](equipment.png) · [Spiral](arts.png) · [Journal](journal.png) · [Trading](merchant.png) · [Controls](controls.png) · [Pause](pause.png) · [Settings](settings.png) · [Save slots](slots.png)
+
+## Epilogues
+
+[The choice](choice.png) · [The First Spring](ending.png) · [The Last Watch](watch.png)
+
+The five files with names beginning with `shot_` are pre-campaign captures of the original prototype.

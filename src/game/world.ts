@@ -1,0 +1,1207 @@
+import type { Point, Run } from '../systems/persistence/SaveSystem';
+export type XY = [number, number];
+export type Prop = Point & { sprite: string; size: number; wide?: number; deep?: number; flat?: boolean };
+export type Site = Point & {
+  id: string;
+  name: string;
+  sprite: string;
+  size: number;
+  to?: string;
+  kind?: string;
+  text?: string;
+};
+export type Foe = Point & { id: string; skin: number; name: string };
+export type Area = {
+  id: string;
+  name: string;
+  region: number;
+  w: number;
+  h: number;
+  sites: Site[];
+  props: Prop[];
+  foes: Foe[];
+  roads: XY[][];
+  water: XY[];
+  bridges: number[];
+  ponds: number[][];
+  walls: Set<number>;
+  ground: Uint8Array;
+  room?: string;
+  boss?: string;
+  entry: XY;
+};
+export const regions = [
+  'fields',
+  'woods',
+  'autumn',
+  'works',
+  'jungle',
+  'desert',
+  'ice',
+  'lava',
+  'deep',
+  'palace',
+];
+export const titles = [
+  'Turnip Fields',
+  'Blackthorn Woods',
+  'Autumn Forest',
+  'Sparksprocket',
+  'Tropical Wilderness',
+  'Sunfall Desert',
+  'Frozen Tundra',
+  'Volcanic Wasteland',
+  'Underdark',
+  'Sunspire Palace',
+];
+export const grid: XY[] = [
+  [0, 2],
+  [1, 2],
+  [2, 2],
+  [3, 2],
+  [3, 1],
+  [2, 1],
+  [1, 1],
+  [0, 1],
+  [0, 0],
+  [1, 0],
+];
+export const gates = [
+  '',
+  'listen',
+  'hart',
+  'deserter',
+  'brass',
+  'coil',
+  'scribe',
+  'captive',
+  'cinder',
+  'shade',
+];
+export const world: Record<string, Area> = {};
+export const coord = (x: number, y: number) => Math.round(y) * 1000 + Math.round(x);
+export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+export const pos = ([x, y]: XY) => ({ x, y });
+export function rand(seed: number) {
+  return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+}
+function area(id: string, name: string, region: number, w = 64, h = 42): Area {
+  return (world[id] = {
+    id,
+    name,
+    region,
+    w,
+    h,
+    sites: [],
+    props: [],
+    foes: [],
+    roads: [],
+    water: [],
+    bridges: [],
+    ponds: [],
+    walls: new Set(),
+    ground: new Uint8Array(w * h),
+    entry: [4, 20],
+  });
+}
+function wall(m: Area, x: number, y: number, w = 1, h = 1) {
+  for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) m.walls.add(coord(x + i, y + j));
+}
+function prop(m: Area, sprite: string, x: number, y: number, size: number, wide = 0, deep = 1, flat = false) {
+  m.props.push({ sprite, x, y, size, wide, deep, flat });
+  if (wide) wall(m, x - Math.floor(wide / 2), y - deep + 1, wide, deep);
+}
+function site(
+  m: Area,
+  id: string,
+  name: string,
+  x: number,
+  y: number,
+  sprite: string,
+  size = 32,
+  kind = '',
+  text = '',
+  to?: string,
+) {
+  const s = { id, name, x, y, sprite, size, kind, text, to };
+  m.sites.push(s);
+  return s;
+}
+function npc(
+  m: Area,
+  id: string,
+  name: string,
+  x: number,
+  y: number,
+  skin: number,
+  text: string,
+  kind = 'talk',
+) {
+  return site(m, id, name, x, y, 'c' + skin, 32, kind, text);
+}
+function chest(m: Area, x: number, y: number) {
+  site(m, m.id + '-cache', 'Treasure', x, y, 'p8', 24, 'loot');
+}
+function link(m: Area, to: string, x: number, y: number, label: string, id = 'to-' + to) {
+  site(m, id, label, x, y, 'p7', 32, 'portal', '', to);
+}
+function room(
+  m: Area,
+  id: string,
+  name: string,
+  x: number,
+  y: number,
+  b: number,
+  role: string,
+  host: string,
+  skin: number,
+  lore: string,
+) {
+  const r = area(id, name, m.region, 24, 14);
+  r.room = role;
+  r.entry = [12, 11];
+  const size = b === 11 ? 168 : b === 1 || b === 3 ? 132 : 114;
+  site(m, 'door-' + id, name, x, y, 'b' + b, size, 'door', '', id);
+  wall(m, x - Math.floor(size / 48), y - 3, Math.floor(size / 48) * 2 + 1, 3);
+  site(r, 'exit', 'Return to ' + m.name, 12, 12, 'stairs', 32, 'portal', '', m.id);
+  for (let x = 1; x < 23; x++) prop(r, 'wall', x, 1, 32, 1);
+  for (let x of [2, 21]) {
+    prop(r, 'p11', x, 3, 34, 1);
+    prop(r, 'p11', x, 11, 34, 1);
+  }
+  prop(r, 'p16', 12, 10, 72, 0, 1, true);
+  const shop = ['shop', 'forge', 'inn'].includes(role),
+    temple = role === 'temple',
+    royal = role === 'royal';
+  if (!royal && !temple) {
+    for (let x of [7, 15]) prop(r, 'p28', x, 2, 32);
+    prop(r, 'p0', 20, 11, 32, 1);
+    prop(r, 'p1', 4, 11, 25);
+    if (role === 'inn') for (let y = 2; y < 7; y++) prop(r, 'wall', 16, y, 30, 1);
+  }
+  for (let x of [4, 18])
+    prop(
+      r,
+      royal ? 'p28' : temple ? 'p23' : role === 'forge' ? 'p20' : role === 'shop' ? 'p21' : 'p13',
+      x,
+      3,
+      50,
+      2,
+    );
+  if (shop) {
+    for (let x of [9, 11, 13, 15]) prop(r, 'p17', x, 6, 41, 2);
+    prop(r, role === 'forge' ? 'p18' : role === 'inn' ? 'p27' : 'p21', 6, 5, 48, 2);
+    prop(r, role === 'forge' ? 'p19' : 'p25', 20, 8, 35, 2);
+  }
+  if (role === 'inn' || role === 'home') {
+    for (const x of role === 'inn' ? [18, 20] : [6]) prop(r, 'p12', x, 6, 48, 1, 2);
+    for (const x of role === 'inn' ? [5, 16] : [15]) {
+      prop(r, 'p14', x, 9, 38, 2);
+      prop(r, 'p15', x - 2, 9, 27, 1);
+      prop(r, 'p15', x + 2, 9, 27, 1);
+    }
+    prop(r, 'p24', 3, 8, 25, 1);
+  } else if (royal || temple) {
+    prop(r, royal ? 'p14' : 'p22', 12, 4, 54, 3);
+    for (let x of [6, 18]) for (let y of [6, 10]) prop(r, 'p10', x, y, 43, 1);
+    if (royal)
+      npc(
+        r,
+        id + '-watch',
+        'Palace watch',
+        16,
+        6,
+        7,
+        'Orders are sealed. I guard a door even I cannot open.',
+      );
+  } else {
+    prop(r, 'p27', 4, 9, 34, 1);
+    prop(r, 'p25', 7, 10, 36, 2);
+  }
+  npc(r, id + '-host', host, shop ? 12 : 10, shop ? 4 : 7, skin, lore, shop ? role : 'talk');
+  site(
+    r,
+    id + '-note',
+    royal ? 'Duty ledger' : temple ? 'Votive inscription' : 'Household record',
+    royal || temple ? 12 : 4,
+    royal || temple ? 5 : 4,
+    'p29',
+    16,
+    'read',
+    lore,
+  );
+  return r;
+}
+// Authored river control points (x,y), fords, road bends, pools, groves and caches.
+type Design = {
+  river: XY[];
+  cross: number[];
+  road: XY[];
+  pond: number[][];
+  groves: XY[];
+  cache: XY;
+  stone: XY;
+  skins: number[];
+};
+const designs: Design[] = [
+  {
+    river: [
+      [31, 0],
+      [29, 10],
+      [31, 19],
+      [32, 23],
+      [28, 34],
+      [30, 41],
+    ],
+    cross: [19, 33],
+    road: [
+      [2, 20],
+      [9, 18],
+      [18, 19],
+      [26, 20],
+      [32, 19],
+      [40, 18],
+      [51, 22],
+      [61, 20],
+    ],
+    pond: [[47, 32, 6, 4]],
+    groves: [
+      [6, 9],
+      [22, 6],
+      [37, 29],
+      [55, 8],
+      [8, 35],
+      [57, 35],
+    ],
+    cache: [53, 36],
+    stone: [21, 22],
+    skins: [0, 1, 4],
+  },
+  {
+    river: [
+      [22, 0],
+      [26, 10],
+      [21, 20],
+      [19, 29],
+      [24, 41],
+    ],
+    cross: [12, 29],
+    road: [
+      [2, 20],
+      [10, 21],
+      [15, 16],
+      [25, 12],
+      [34, 14],
+      [40, 22],
+      [53, 24],
+      [61, 20],
+    ],
+    pond: [[36, 31, 6, 5]],
+    groves: [
+      [14, 9],
+      [7, 32],
+      [30, 24],
+      [43, 6],
+      [53, 32],
+      [57, 12],
+      [18, 36],
+    ],
+    cache: [42, 36],
+    stone: [9, 19],
+    skins: [1, 2, 3],
+  },
+  {
+    river: [
+      [42, 0],
+      [39, 9],
+      [42, 21],
+      [47, 31],
+      [46, 41],
+    ],
+    cross: [10, 26],
+    road: [
+      [2, 20],
+      [10, 24],
+      [21, 22],
+      [28, 29],
+      [43, 26],
+      [52, 21],
+      [61, 20],
+    ],
+    pond: [[14, 10, 6, 4]],
+    groves: [
+      [8, 31],
+      [26, 10],
+      [31, 36],
+      [54, 7],
+      [52, 35],
+    ],
+    cache: [8, 6],
+    stone: [13, 21],
+    skins: [5, 6, 7],
+  },
+  {
+    river: [
+      [17, 0],
+      [20, 12],
+      [17, 27],
+      [21, 41],
+    ],
+    cross: [20, 32],
+    road: [
+      [2, 20],
+      [19, 20],
+      [29, 24],
+      [39, 20],
+      [49, 21],
+      [52, 12],
+      [33, 8],
+      [32, 2],
+    ],
+    pond: [[49, 33, 6, 3]],
+    groves: [
+      [6, 6],
+      [9, 36],
+      [56, 28],
+      [57, 8],
+    ],
+    cache: [54, 37],
+    stone: [26, 21],
+    skins: [2, 7, 19],
+  },
+  {
+    river: [
+      [39, 0],
+      [44, 12],
+      [41, 22],
+      [35, 32],
+      [40, 41],
+    ],
+    cross: [14, 30],
+    road: [
+      [32, 39],
+      [29, 32],
+      [19, 28],
+      [21, 17],
+      [11, 16],
+      [2, 20],
+    ],
+    pond: [
+      [12, 32, 6, 5],
+      [50, 8, 5, 3],
+    ],
+    groves: [
+      [8, 8],
+      [31, 8],
+      [28, 22],
+      [54, 33],
+      [58, 17],
+    ],
+    cache: [55, 6],
+    stone: [27, 30],
+    skins: [8, 9, 4],
+  },
+  {
+    river: [],
+    cross: [],
+    road: [
+      [61, 20],
+      [50, 16],
+      [42, 19],
+      [35, 26],
+      [23, 28],
+      [14, 22],
+      [2, 20],
+    ],
+    pond: [
+      [29, 17, 8, 5],
+      [37, 14, 4, 3],
+    ],
+    groves: [
+      [9, 10],
+      [51, 30],
+      [25, 35],
+      [35, 6],
+    ],
+    cache: [10, 34],
+    stone: [44, 20],
+    skins: [10, 11, 10],
+  },
+  {
+    river: [
+      [32, 0],
+      [28, 11],
+      [29, 24],
+      [36, 34],
+      [35, 41],
+    ],
+    cross: [12, 25],
+    road: [
+      [61, 20],
+      [51, 23],
+      [39, 17],
+      [28, 12],
+      [17, 13],
+      [10, 19],
+      [2, 20],
+    ],
+    pond: [
+      [46, 31, 8, 5],
+      [18, 30, 5, 4],
+    ],
+    groves: [
+      [8, 7],
+      [39, 7],
+      [54, 10],
+      [25, 36],
+      [6, 30],
+    ],
+    cache: [39, 36],
+    stone: [49, 21],
+    skins: [12, 13, 14],
+  },
+  {
+    river: [
+      [36, 0],
+      [38, 10],
+      [44, 20],
+      [35, 32],
+      [37, 41],
+    ],
+    cross: [9, 21, 33],
+    road: [
+      [61, 20],
+      [52, 23],
+      [43, 21],
+      [32, 24],
+      [24, 14],
+      [32, 2],
+    ],
+    pond: [
+      [16, 27, 8, 4],
+      [51, 7, 5, 3],
+    ],
+    groves: [
+      [8, 9],
+      [22, 35],
+      [53, 32],
+      [30, 9],
+    ],
+    cache: [6, 30],
+    stone: [51, 19],
+    skins: [15, 16, 16],
+  },
+  {
+    river: [
+      [20, 0],
+      [25, 10],
+      [19, 22],
+      [23, 32],
+      [17, 41],
+    ],
+    cross: [15, 31],
+    road: [
+      [32, 39],
+      [38, 29],
+      [35, 19],
+      [46, 13],
+      [53, 15],
+      [61, 20],
+    ],
+    pond: [[49, 30, 7, 4]],
+    groves: [
+      [9, 7],
+      [37, 8],
+      [55, 26],
+      [8, 29],
+      [27, 33],
+    ],
+    cache: [8, 12],
+    stone: [34, 31],
+    skins: [17, 18, 17],
+  },
+  {
+    river: [
+      [24, 0],
+      [24, 12],
+      [26, 23],
+      [24, 41],
+    ],
+    cross: [20, 32],
+    road: [
+      [2, 20],
+      [25, 20],
+      [38, 20],
+      [44, 17],
+      [44, 9],
+    ],
+    pond: [[46, 30, 6, 3]],
+    groves: [
+      [9, 7],
+      [16, 32],
+      [56, 10],
+      [53, 35],
+    ],
+    cache: [56, 30],
+    stone: [12, 18],
+    skins: [19, 19, 0],
+  },
+];
+export const forests = designs.map((d) => d.skins);
+function edge(i: number, j: number): XY {
+  const [x, y] = grid[i],
+    [a, b] = grid[j];
+  return [a < x ? 2 : a > x ? 61 : 32, b < y ? 2 : b > y ? 39 : 20];
+}
+regions.forEach((id, i) => {
+  const m = area(id, titles[i], i),
+    d = designs[i];
+  m.water = d.river;
+  m.bridges = d.cross;
+  m.ponds = d.pond;
+  m.roads = [d.road];
+  m.entry = i ? edge(i, i - 1) : [18, 19];
+  if (i) link(m, regions[i - 1], ...m.entry, titles[i - 1]);
+  if (i < 9) link(m, regions[i + 1], ...edge(i, i + 1), titles[i + 1], 'road' + (i + 1));
+  site(m, 'stone' + i, 'Waystone', ...d.stone, 'p9', 36, 'stone');
+  chest(m, ...d.cache);
+});
+const { fields: f, woods, autumn, works, jungle, desert, ice, lava, deep, palace } = world;
+room(
+  f,
+  'farm',
+  'Henrik’s cottage',
+  13,
+  16,
+  0,
+  'home',
+  'Marta',
+  3,
+  'Three bowls set out, two of us left. I keep laying a place for my sister.',
+);
+room(
+  f,
+  'inn',
+  'The Copper Cup',
+  23,
+  15,
+  1,
+  'inn',
+  'Innkeeper Olin',
+  9,
+  'Beds upstairs are free for anyone running from the levy.',
+);
+room(
+  f,
+  'store',
+  'Pip’s provisions',
+  10,
+  27,
+  2,
+  'shop',
+  'Lina',
+  10,
+  'The King’s men took the grain. At least we still have herbs.',
+);
+room(
+  f,
+  'hall',
+  'Royal tax hall',
+  45,
+  15,
+  3,
+  'royal',
+  'Clerk Sorrel',
+  6,
+  'A red line through a name means paid. A silver line means taken.',
+);
+for (const [x, y, k, size] of [
+  [10, 16, 1, 18],
+  [11, 16, 0, 22],
+  [16, 16, 27, 27],
+  [17, 16, 1, 20],
+  [20, 15, 25, 26],
+  [26, 15, 27, 28],
+  [20, 21, 1, 20],
+  [13, 23, 0, 26],
+  [13, 24, 1, 20],
+  [11, 17, 1, 15],
+  [22, 16, 1, 15],
+  [26, 16, 0, 22],
+  [40, 16, 28, 35],
+  [49, 16, 28, 35],
+])
+  prop(f, 'p' + k, x, y, size);
+for (let x = 0; x < 3; x++) prop(f, 'p26', 17 + x, 15, 18, 1);
+npc(f, 'henrik', 'Farmer Henrik', 15, 20, 2, 'The small ones are for seed. Remember that.');
+npc(f, 'maria', 'Elder Maria', 24, 19, 3, 'We will plant again, even if we have to share a single field.');
+npc(f, 'tomas', 'Young Tomas', 25, 25, 4, 'I keep counting the horses.');
+site(f, 'crop', 'Harvest turnips', 17, 24, 'p24', 27, 'read');
+npc(f, 'levy', 'Collector Voss', 38, 18, 6, 'Move along. The King’s business cannot wait.');
+site(f, 'cart', 'Torn wagon cover', 39, 25, 'p25', 36, 'read');
+site(f, 'mask', 'Silver mask', 51, 23, 'c12', 21, 'read');
+site(f, 'writ', 'Sealed writ', 46, 19, 'p29', 20, 'read');
+npc(f, 'ana', 'Ana', 35, 14, 5, 'My daughter wears a blue ribbon. Tell her I’m waiting.');
+npc(f, 'pip', 'Pip', 27, 29, 9, 'The wagon went east.');
+site(f, 'well', 'Look into the well', 21, 27, 'p6', 45, 'read');
+npc(f, 'edda', 'Grandmother Edda', 15, 30, 5, 'Your shadow belongs to you alone.');
+site(f, 'window', 'Loose shutter', 41, 13, 'p27', 26, 'read');
+site(f, 'listen', 'Listen at the window', 41, 12, '', 0, 'read');
+f.roads.push(
+  [
+    [13, 16],
+    [13, 18],
+    [11, 21],
+    [10, 27],
+    [15, 30],
+    [21, 27],
+    [25, 25],
+    [25, 19],
+    [23, 15],
+  ],
+  [
+    [45, 15],
+    [45, 20],
+    [41, 26],
+    [34, 33],
+    [28, 33],
+    [21, 27],
+  ],
+);
+for (let x = 14; x <= 19; x++) for (let y = 23; y <= 26; y++) prop(f, 'turnip', x, y, 18, 0, 1, true);
+for (let x = 13; x <= 19; x++) prop(f, 'p26', x, 27, 17, 1);
+for (let x of [42, 48])
+  npc(f, 'guard' + x, 'Tax guard', x, 17, 7, 'The shutters stay closed by order of the priest.');
+room(
+  woods,
+  'lodge',
+  'The ranger’s lodge',
+  13,
+  15,
+  4,
+  'home',
+  'Sela',
+  3,
+  'There is a second crossing south of here. Follow the white mushrooms.',
+);
+npc(woods, 'ranger', 'Ranger Orin', 14, 19, 23, 'The Hart was our guardian once.');
+npc(autumn, 'deserter', 'Iven', 48, 24, 7, 'I kept my sister’s mask. It reminds me what silence costs.');
+site(autumn, 'names', 'Shrine of names', 25, 16, 'p23', 54, 'read');
+room(
+  autumn,
+  'chapel',
+  'Copperleaf chapel',
+  33,
+  12,
+  5,
+  'temple',
+  'Sister Rhea',
+  11,
+  'One leaf falls for every year stolen. Look how early autumn came.',
+);
+room(
+  works,
+  'smith',
+  'The Brass Hammer',
+  31,
+  17,
+  6,
+  'forge',
+  'Master Brin',
+  8,
+  'Star-metal holds an edge even against a machine.',
+);
+room(
+  works,
+  'clock',
+  'Clockworks',
+  44,
+  16,
+  7,
+  'shop',
+  'Clockmaker Vei',
+  9,
+  'All our clocks lose an hour when the palace bells ring.',
+);
+npc(works, 'nix', 'Nix', 29, 21, 8, 'My lucky cog is yours. Don’t tell Brin I lost it.');
+npc(works, 'lyssara', 'Lyssara', 45, 19, 1, 'I’m here for the Heart.');
+npc(jungle, 'keeper', 'River keeper Asha', 26, 24, 11, 'The two seals once regulated the flood.');
+room(
+  desert,
+  'bazaar',
+  'The Blue Caravan',
+  39,
+  25,
+  9,
+  'shop',
+  'Saffron',
+  10,
+  'Follow the stars west to the ice. Pack a warm cloak.',
+);
+room(
+  desert,
+  'sunhouse',
+  'House of Salt',
+  19,
+  19,
+  0,
+  'home',
+  'Mina',
+  3,
+  'I traded my old age for water. My hands shook for a week.',
+);
+npc(desert, 'scribe', 'Scribe Idris', 23, 23, 10, 'The ledger is yours. Use it well.');
+room(
+  ice,
+  'hearth',
+  'Last Hearth',
+  44,
+  14,
+  10,
+  'inn',
+  'Aunt Rune',
+  5,
+  'Bring them here. We have beds and a fire.',
+);
+npc(deep, 'archivist', 'Archivist Syth', 32, 21, 11, 'The dead have no need of crowns.');
+room(
+  deep,
+  'archive',
+  'The Violet Archive',
+  41,
+  14,
+  5,
+  'temple',
+  'Reader Orra',
+  5,
+  'We keep the names the Order erased. Each crystal carries one.',
+);
+room(
+  palace,
+  'court',
+  'Hall of Petitions',
+  36,
+  17,
+  3,
+  'royal',
+  'Chancellor Vale',
+  6,
+  'They have barred the doors from the inside.',
+);
+room(
+  palace,
+  'barracks',
+  'The City Watch',
+  16,
+  16,
+  1,
+  'inn',
+  'Quartermaster Jo',
+  7,
+  'Even soldiers need a place to sleep.',
+);
+npc(palace, 'captain', 'Captain Maera', 40, 19, 7, 'I will keep the gate open.');
+export const trials: Record<
+  string,
+  { puzzle: string; lock: string; skin: number; foe: string; require: string }
+> = {
+  hart: {
+    puzzle: 'weight',
+    lock: 'Push the crate east onto the bronze plate. Stand behind it and press E.',
+    skin: 24,
+    foe: 'The Blind Hart',
+    require: 'ranger',
+  },
+  brass: {
+    puzzle: 'switch',
+    lock: 'The foundry rings in order. Strike the middle bell, then west, then east.',
+    skin: 25,
+    foe: 'Brass Gaoler',
+    require: 'lyssara',
+  },
+  coil: {
+    puzzle: 'pair',
+    lock: 'Leave Lyssara on the sun plate with R. Stand on the moon and press E.',
+    skin: 26,
+    foe: 'Guardian of the Flood',
+    require: 'keeper',
+  },
+  captive: {
+    puzzle: 'fracture',
+    lock: 'Stand by the cracked ice and cast Fracture with 2.',
+    skin: 19,
+    foe: 'Frost jailer',
+    require: 'scribe',
+  },
+  cinder: {
+    puzzle: 'weight',
+    lock: 'Stand below the crate. Push it north onto the cooling plate with E.',
+    skin: 27,
+    foe: 'Lord of Cinders',
+    require: 'captive',
+  },
+  shade: {
+    puzzle: 'switch',
+    lock: 'Read the dead from dusk to dawn. Ring west, east, then middle.',
+    skin: 28,
+    foe: 'The Bound Shadow',
+    require: 'archivist',
+  },
+  priest: {
+    puzzle: 'pair',
+    lock: 'Lyssara must hold the sun with R while you touch the moon with E.',
+    skin: 29,
+    foe: 'High Priest of the Hollow Crown',
+    require: 'captain',
+  },
+};
+function dungeon(m: Area, id: string, name: string, x: number, y: number, b: number) {
+  const t = trials[id],
+    r = area(id + '-vault', name, m.region, 32, 27);
+  r.boss = id;
+  r.entry = [16, 24];
+  site(m, 'door-' + id, name, x, y, 'b' + b, b === 11 ? 174 : 114, 'door', '', r.id);
+  wall(m, x - 2, y - 3, 5, 3);
+  site(r, 'exit', 'Leave ' + name, 16, 25, 'stairs', 36, 'portal', '', m.id);
+  for (let x = 1; x < 31; x++) if (x < 15 || x > 17) prop(r, 'wall', x, 13, 36, 1);
+  site(r, 'gate', 'Sealed passage', 16, 13, 'gate', 52, 'gate', t.lock);
+  site(r, 'hint', 'Inscription', 13, 22, 'p29', 24, 'read', t.lock);
+  // Encounters share a central gate, with different cover and flanking lanes.
+  const features: Record<string, [string, XY[]]> = {
+    hart: [
+      't3',
+      [
+        [5, 6],
+        [8, 9],
+        [26, 9],
+        [5, 19],
+        [27, 18],
+      ],
+    ],
+    brass: [
+      'p18',
+      [
+        [6, 4],
+        [25, 4],
+        [6, 16],
+        [26, 16],
+        [5, 22],
+        [27, 22],
+      ],
+    ],
+    coil: [
+      't9',
+      [
+        [6, 5],
+        [25, 5],
+        [8, 11],
+        [24, 11],
+        [4, 22],
+        [27, 22],
+      ],
+    ],
+    captive: [
+      't14',
+      [
+        [4, 4],
+        [6, 8],
+        [26, 10],
+        [5, 17],
+        [9, 20],
+        [24, 16],
+        [26, 22],
+      ],
+    ],
+    cinder: [
+      't16',
+      [
+        [7, 6],
+        [23, 8],
+        [4, 8],
+        [6, 15],
+        [26, 15],
+        [12, 21],
+        [24, 20],
+      ],
+    ],
+    shade: [
+      't17',
+      [
+        [4, 7],
+        [11, 6],
+        [21, 6],
+        [26, 10],
+        [6, 17],
+        [27, 19],
+        [5, 23],
+      ],
+    ],
+    priest: [
+      'p23',
+      [
+        [6, 5],
+        [25, 5],
+        [6, 11],
+        [25, 11],
+        [6, 16],
+        [25, 16],
+        [6, 23],
+        [25, 23],
+      ],
+    ],
+  };
+  const [asset, points] = features[id];
+  for (const [px, py] of points) prop(r, asset, px, py, asset === 't3' || asset === 't9' ? 78 : 54, 1);
+  for (let x of [3, 28, 10, 22])
+    for (let y of [4, 11, 17, 23]) prop(r, x === 3 || x === 28 ? 'p10' : 'p11', x, y, 43, 1);
+  if (t.puzzle === 'weight') {
+    const vertical = id === 'cinder';
+    site(r, 'plate', 'Pressure plate', vertical ? 16 : 19, vertical ? 16 : 19, 'plate', 24, 'read', t.lock);
+    site(r, 'block', 'Push crate', 16, 19, 'p25', 28, 'block', t.lock);
+  }
+  if (t.puzzle === 'switch')
+    for (let i = 0; i < 3; i++)
+      site(r, 'bell' + i, ['West bell', 'Middle bell', 'East bell'][i], 10 + 6 * i, 19, 'p11', 35, 'bell');
+  if (t.puzzle === 'pair') {
+    site(r, 'sun', 'Sun seal', 9, 19, 'sun', 28, 'sun', t.lock);
+    site(r, 'moon', 'Moon seal', 23, 19, 'moon', 28, 'moon', t.lock);
+  }
+  if (t.puzzle === 'fracture') site(r, 'frost', 'Cracked ice', 16, 18, 't14', 55, 'read', t.lock);
+  chest(r, 25, 6);
+  r.foes.push(
+    { id, skin: t.skin, name: t.foe, x: 16, y: 7 },
+    {
+      id: id + '-guard',
+      skin: [13, 14, 15, 16, 17, 18, 19, 20, 21, 22][m.region],
+      name: 'Warden',
+      x: 22,
+      y: 21,
+    },
+  );
+  if (id === 'priest') site(r, 'altar', 'Hollow Altar', 16, 3, 'p22', 54, 'read');
+}
+dungeon(woods, 'hart', 'Thornbarrow Cave', 47, 16, 5);
+dungeon(works, 'brass', 'The Iron Foundry', 52, 12, 6);
+dungeon(jungle, 'coil', 'Temple of Tides', 49, 22, 8);
+dungeon(ice, 'captive', 'Shattered Peaks Cave', 14, 17, 5);
+dungeon(lava, 'cinder', 'Ashen Keep', 18, 14, 3);
+dungeon(deep, 'shade', 'Vault of Years', 14, 19, 5);
+dungeon(palace, 'priest', 'Hollow Altar', 44, 9, 11);
+export function river(m: Area, y: number) {
+  const p = m.water;
+  if (!p.length) return -100;
+  let i = 1;
+  while (i < p.length - 1 && p[i][1] < y) i++;
+  const [a, b] = p[i - 1],
+    [c, d] = p[i];
+  return a + ((c - a) * (y - b)) / (d - b) + 0.38 * Math.sin(y * 0.8);
+}
+export function water(m: Area, x: number, y: number) {
+  let gap = Math.abs(x - river(m, y)) - (m.region === 4 ? 2.1 : 1.55);
+  for (let [a, b, w, h] of m.ponds) gap = Math.min(gap, (Math.hypot((x - a) / w, (y - b) / h) - 1) * h);
+  return gap;
+}
+export function bridge(m: Area, x: number, y: number) {
+  return m.bridges.some((b) => Math.abs(y - b) < 1.45 && Math.abs(x - river(m, b)) < 3.8);
+}
+function roadDistance(m: Area, x: number, y: number) {
+  let best = 100;
+  for (let line of m.roads)
+    for (let i = 1; i < line.length; i++) {
+      const [a, b] = line[i - 1],
+        [c, d] = line[i],
+        dx = c - a,
+        dy = d - b;
+      const u = Math.max(0, Math.min(1, ((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy || 1)));
+      best = Math.min(best, Math.hypot(a + dx * u - x, b + dy * u - y));
+    }
+  return best;
+}
+// A concealed loop connects the old smugglers' road to the copper chapel.
+const passage = area('passage', 'Rootwater Passage', 1, 31, 17);
+passage.room = 'cavern';
+passage.entry = [3, 14];
+site(woods, 'root-door', 'Roots behind the falls', 15, 32, 'p5', 22, 'secret', '', 'passage');
+site(autumn, 'copper-door', 'Copperleaf sluice', 7, 15, 'p10', 36, 'secret', '', 'passage');
+site(passage, 'exit', 'Back to Blackthorn', 3, 15, 'stairs', 32, 'portal', '', 'woods');
+site(passage, 'sluice', 'Sluice to Copperleaf', 27, 3, 'stairs', 32, 'portal', '', 'autumn');
+site(passage, 'winch', 'Rusty winch', 23, 10, 'p19', 33, 'winch');
+for (let x of [8, 15, 22]) {
+  for (let y = 1; y <= 15; y++)
+    if (Math.abs(y - (x === 15 ? 13 : 4)) > 1) prop(passage, 'cliff', x, y, 28, 1);
+}
+for (let [x, y] of [
+  [3, 4],
+  [11, 10],
+  [19, 4],
+  [28, 12],
+])
+  prop(passage, 't18', x, y, 48, 1);
+chest(passage, 26, 14);
+passage.foes.push({ id: 'cave-spider', skin: 14, name: 'Root spider', x: 12, y: 6 });
+const mobs = [
+  'Inquisitor',
+  'Briar wolf',
+  'Amber fox',
+  'Watchwork',
+  'Marsh adder',
+  'Dune scorpion',
+  'Rime wraith',
+  'Cinder golem',
+  'Nightwing',
+  'Crown knight',
+];
+const enemies = [12, 13, 15, 16, 17, 18, 19, 20, 21, 22];
+function landscape(m: Area) {
+  const i = m.region,
+    d = designs[i],
+    random = rand(77 + i);
+  // Branches lead to each entrance. The cache stays off the signed roads.
+  for (let s of m.sites.filter((s) => s.kind === 'door' || s.kind === 'stone' || s.kind === 'talk')) {
+    let [x, y] = d.road.reduce((a, b) => (dist(pos(a), s) < dist(pos(b), s) ? a : b));
+    if (!i) continue;
+    m.roads.push([
+      [x, y],
+      [(s.x + x) / 2 + random() * 3 - 1.5, (s.y + y) / 2 + 1],
+      [s.x, s.y],
+    ]);
+  }
+  for (let b of m.bridges)
+    if (!m.roads.some((line) => line.some((p) => Math.abs(p[1] - b) < 2 && Math.abs(p[0] - river(m, b)) < 5)))
+      m.roads.push([
+        [river(m, b) - 8, b + 2],
+        [river(m, b), b],
+        [river(m, b) + 7, b - 2],
+      ]);
+  for (let y = 0; y < m.h; y++)
+    for (let x = 0; x < m.w; x++) {
+      const wet = water(m, x, y) < 0.05 && !bridge(m, x, y);
+      if (wet) wall(m, x, y);
+      m.ground[y * m.w + x] = wet ? 2 : roadDistance(m, x, y) < 1.55 ? 1 : 0;
+    }
+  // Broken escarpments with stairways.
+  const ridge = [6, 8, 33, 29, 10, 34, 6, 28, 7, 26][i];
+  for (let x = 3; x < 61; x++) {
+    const y = ridge + Math.round(Math.sin(x / 5));
+    if (m.ground[y * m.w + x] || m.sites.some((s) => dist(s, { x, y }) < 3)) continue;
+    if (x % 12 < 2) prop(m, 'stairs', x, y, 24, 0, 1, true);
+    else if (x % 19 > 3) prop(m, 'cliff', x, y, 29, 1);
+  }
+  const free = (x: number, y: number) =>
+    x >= 0 &&
+    y >= 0 &&
+    x < m.w &&
+    y < m.h &&
+    !m.ground[y * m.w + x] &&
+    !m.walls.has(coord(x, y)) &&
+    !m.sites.some((s) => Math.abs(s.x - x) < (s.kind === 'door' ? 4 : 1.6) && y > s.y - 5 && y < s.y + 3) &&
+    !(i === 0 && x >= 12 && x <= 20 && y >= 21 && y <= 28);
+  function tree(x: number, y: number) {
+    if (!free(x, y)) return;
+    const k = d.skins[Math.floor(random() * d.skins.length)];
+    prop(m, 't' + k, x, y, Math.round((k === 10 || k === 17 || k === 18 ? 40 : 68) + random() * 32), 1);
+  }
+  for (let [x, y] of d.groves)
+    for (let n = 0; n < 48; n++) tree(Math.round(x + random() * 12 - 6), Math.round(y + random() * 9 - 4));
+  for (let n = 0; n < 430; n++) {
+    const x = Math.floor(random() * 64),
+      y = Math.floor(random() * 42);
+    if (x < 2 || y < 2 || x > 61 || y > 39 || random() < 0.21) tree(x, y);
+    else if (free(x, y)) {
+      const options =
+        i === 5
+          ? [3, 4, 3, 10]
+          : i >= 6 && i < 9
+            ? [3, 3, 10, 11]
+            : i === 3 || i === 9
+              ? [0, 1, 10, 27, 25]
+              : [0, 1, 1, 2, 2, 3, 4, 5];
+      const k = options[Math.floor(random() * options.length)];
+      prop(m, 'p' + k, x, y, Math.round(12 + random() * 15), [3, 10, 27, 25].includes(k) ? 1 : 0);
+    }
+  }
+  for (let n = 0; n < 9; n++) {
+    const x = [7, 13, 19, 27, 34, 41, 45, 51, 56][n],
+      y = i ? Math.round(6 + random() * 30) : n % 2 ? 20 : 23;
+    if (!i && x < 34) continue;
+    let spawn = nearest(m, { x, y });
+    m.foes.push({
+      ...spawn,
+      skin: n === 4 && i !== 0 ? 23 : enemies[i],
+      name: n === 4 && i !== 0 ? 'Bowman' : mobs[i],
+      id: m.id + '-mob' + n,
+    });
+  }
+}
+export function open(m: Area, x: number, y: number, s?: Run) {
+  x = Math.round(x);
+  y = Math.round(y);
+  if (x < 1 || y < 1 || x >= m.w - 1 || y >= m.h - 1 || m.walls.has(coord(x, y))) return false;
+  if (m.boss && !s?.flags['open-' + m.id]) {
+    if (y === 13) return false;
+    if (trials[m.boss].puzzle === 'weight') {
+      const block = s?.blocks[m.id] ?? { x: 16, y: 19 };
+      if (x === block.x && y === block.y) return false;
+    }
+  }
+  return true;
+}
+export function nearest(m: Area, p: Point, s?: Run): Point {
+  for (let r = 0; r < m.w; r++)
+    for (let a = -r; a <= r; a++)
+      for (let b = -r; b <= r; b++) if (open(m, p.x + a, p.y + b, s)) return { x: p.x + a, y: p.y + b };
+  throw Error('No passable tile on ' + m.id);
+}
+regions.forEach((id) => landscape(world[id]));
+export function route(m: Area, start: Point, end: Point, s: Run, radius = 0) {
+  const first = { x: Math.round(start.x), y: Math.round(start.y) };
+  const queue = [first],
+    parents = new Map<number, Point | null>([[coord(first.x, first.y), null]]);
+  for (let head = 0; head < queue.length; head++) {
+    const p = queue[head];
+    if (dist(p, end) <= radius + 0.01) {
+      const path: Point[] = [];
+      let t: Point | null = p;
+      while (t) {
+        path.push(t);
+        t = parents.get(coord(t.x, t.y))!;
+      }
+      return path.reverse();
+    }
+    for (let [a, b] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ]) {
+      const x = p.x + a,
+        y = p.y + b,
+        k = coord(x, y);
+      if (parents.has(k) || !open(m, x, y, s) || !open(m, x, p.y, s) || !open(m, p.x, y, s)) continue;
+      parents.set(k, p);
+      queue.push({ x, y });
+    }
+  }
+  return [];
+}
+export function sites(m: Area, s: Run) {
+  return m.sites
+    .filter(
+      (o) =>
+        !(o.id === 'lyssara' && s.companion) &&
+        !(o.id === 'listen' && !s.flags.window) &&
+        !(o.id === 'window' && s.flags.window),
+    )
+    .map((o) => {
+      if (o.kind === 'block' && s.blocks[m.id]) return { ...o, ...s.blocks[m.id] };
+      if (o.kind === 'talk' || o.kind === 'shop' || o.kind === 'forge' || o.kind === 'inn') {
+        const dx = Math.sin(s.time * 0.8 + o.x) * (o.id.startsWith('guard') ? 1.6 : 0.43);
+        return open(m, o.x + dx, o.y, s) ? { ...o, x: o.x + dx } : o;
+      }
+      return o;
+    });
+}

@@ -30,7 +30,7 @@ export const items: { [key: string]: Item } = {
   'glow_root': {
     id: 'glow_root',
     name: 'Glow-Root',
-    description: 'A magical herb that prevents magical tracking temporarily.',
+    description: 'Avoid damage for ten seconds.',
     type: 'consumable',
     value: 25,
     stackable: true,
@@ -93,7 +93,7 @@ export const items: { [key: string]: Item } = {
   'ember_amulet': {
     id: 'ember_amulet',
     name: 'Ember Amulet',
-    description: 'Improves ember magic capabilities.',
+    description: 'Recover 10 ember per second instead of 6.',
     type: 'relic',
     value: 300,
     stackable: false,
@@ -106,7 +106,7 @@ export const items: { [key: string]: Item } = {
   'nixs_lucky_cog': {
     id: 'nixs_lucky_cog',
     name: 'Nix\'s Lucky Cog',
-    description: 'A peculiar goblin trinket that seems to bring good fortune.',
+    description: 'Earn 5 extra gold from each ordinary enemy.',
     type: 'accessory',
     value: 100,
     stackable: false,

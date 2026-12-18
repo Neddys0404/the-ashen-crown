@@ -1,153 +1,89 @@
-import { QuestSystem } from '../quests/QuestSystem';
-import { InventorySystem } from '../inventory/InventorySystem';
-
-export interface SaveData {
-  version: string;
-  timestamp: number;
-  playtime: number;
-  chapter: number;
-  currentMap: string;
-  playerPosition: { x: number; y: number };
-  playerStats: {
-    health: number;
-    maxHealth: number;
-    stamina: number;
-    maxStamina: number;
-    shadow: number;
-    maxShadow: number;
-    ember: number;
-    maxEmber: number;
+import { story, seals } from '../../game/story';
+import { items } from '../../data/items/items';
+export type Point = { x: number; y: number };
+export function fresh() {
+  return {
+    version: 2,
+    timestamp: 0,
+    map: 'fields',
+    x: 18,
+    y: 19,
+    time: 0,
+    step: 0,
+    flags: {} as Record<string, boolean>,
+    seen: {} as Record<string, number>,
+    visited: ['fields'],
+    stones: [] as string[],
+    hp: 100,
+    stamina: 100,
+    shadow: 100,
+    ember: 100,
+    xp: 0,
+    gold: 20,
+    bag: { rusted_knife: 1, healing_draught: 3 } as Record<string, number>,
+    weapon: 'rusted_knife',
+    armor: '',
+    relic: '',
+    accessory: '',
+    holding: '',
+    bells: {} as Record<string, string>,
+    companion: null as Point | null,
+    blocks: {} as Record<string, Point>,
+    ending: '',
+    difficulty: 1,
+    volume: 0.35,
   };
-  quests: any;
-  inventory: any;
-  unlockedAbilities: string[];
-  defeatedBosses: string[];
-  openedChests: string[];
-  completedPuzzles: string[];
-  npcProgress: { [key: string]: any };
-  worldChanges: { [key: string]: any };
-  settings: any;
 }
-
-export class SaveSystem {
-  private static instance: SaveSystem;
-  private saveSlots: number = 3;
-  private saveKeyPrefix: string = 'ashen-crown-save-slot-';
-  
-  private constructor() {}
-  
-  public static getInstance(): SaveSystem {
-    if (!SaveSystem.instance) {
-      SaveSystem.instance = new SaveSystem();
-    }
-    return SaveSystem.instance;
+export type Run = ReturnType<typeof fresh>;
+export const level = (s: Run) => 1 + Math.floor(s.xp / 300);
+export const maxHP = (s: Run) => 90 + level(s) * 10;
+export const tier = (s: Run) => seals.filter((id) => s.flags[id]).length;
+const key = (slot: number) => 'ashen-crown-save-slot-' + slot;
+export function save(s: Run, slot = 0) {
+  try {
+    localStorage.setItem(key(slot), JSON.stringify({ ...s, timestamp: Date.now() }));
+    return true;
+  } catch {
+    return false;
   }
-  
-  public saveGame(slot: number, data: Partial<SaveData>): boolean {
-    if (slot < 1 || slot > this.saveSlots) return false;
-    
-    const saveData: SaveData = {
-      version: '1.0.0',
-      timestamp: Date.now(),
-      playtime: data.playtime || 0,
-      chapter: data.chapter || 1,
-      currentMap: data.currentMap || 'turnip_fields',
-      playerPosition: data.playerPosition || { x: 0, y: 0 },
-      playerStats: data.playerStats || {
-        health: 100,
-        maxHealth: 100,
-        stamina: 100,
-        maxStamina: 100,
-        shadow: 50,
-        maxShadow: 50,
-        ember: 0,
-        maxEmber: 0
-      },
-      quests: QuestSystem.getInstance().save(),
-      inventory: InventorySystem.getInstance().save(),
-      unlockedAbilities: data.unlockedAbilities || [],
-      defeatedBosses: data.defeatedBosses || [],
-      openedChests: data.openedChests || [],
-      completedPuzzles: data.completedPuzzles || [],
-      npcProgress: data.npcProgress || {},
-      worldChanges: data.worldChanges || {},
-      settings: data.settings || {}
-    };
-    
-    try {
-      localStorage.setItem(this.saveKeyPrefix + slot, JSON.stringify(saveData));
-      return true;
-    } catch (error) {
-      console.error('Failed to save game:', error);
-      return false;
+}
+export function load(slot: number): Run | null {
+  try {
+    const data = JSON.parse(localStorage.getItem(key(slot)) || 'null');
+    if (!data) return null;
+    if (data.version === '1.0.0') {
+      // Legacy maps had different coordinates and no record of individual conversations.
+      const s = fresh();
+      for (const [id, item] of data.inventory?.items ?? []) if (items[id]) s.bag[id] = item.quantity;
+      s.hp = Math.max(1, Math.min(100, data.playerStats?.health ?? 100));
+      s.timestamp = data.timestamp;
+      return s;
     }
-  }
-  
-  public loadGame(slot: number): SaveData | null {
-    if (slot < 1 || slot > this.saveSlots) return null;
-    
-    try {
-      const data = localStorage.getItem(this.saveKeyPrefix + slot);
-      if (!data) return null;
-      
-      const saveData: SaveData = JSON.parse(data);
-      
-      // Load quest and inventory data
-      QuestSystem.getInstance().load(saveData.quests);
-      InventorySystem.getInstance().load(saveData.inventory);
-      
-      return saveData;
-    } catch (error) {
-      console.error('Failed to load game:', error);
+    if (
+      !data.bag ||
+      typeof data.bag !== 'object' ||
+      Object.keys(data.bag).some((id) => !Object.hasOwnProperty.call(items, id)) ||
+      !Number.isFinite(data.hp) ||
+      !Number.isFinite(data.gold) ||
+      !Number.isFinite(data.xp) ||
+      !Number.isFinite(data.time) ||
+      typeof data.map !== 'string'
+    )
       return null;
-    }
-  }
-  
-  public deleteSave(slot: number): boolean {
-    if (slot < 1 || slot > this.saveSlots) return false;
-    
-    try {
-      localStorage.removeItem(this.saveKeyPrefix + slot);
-      return true;
-    } catch (error) {
-      console.error('Failed to delete save:', error);
-      return false;
-    }
-  }
-  
-  public getSaveInfo(slot: number): SaveData | null {
-    if (slot < 1 || slot > this.saveSlots) return null;
-    
-    try {
-      const data = localStorage.getItem(this.saveKeyPrefix + slot);
-      if (!data) return null;
-      
-      return JSON.parse(data);
-    } catch (error) {
+    if (
+      data.version !== 2 ||
+      !Number.isInteger(data.step) ||
+      data.step < 0 ||
+      data.step > story.length ||
+      !Number.isFinite(data.x) ||
+      !Number.isFinite(data.y) ||
+      !items[data.weapon] ||
+      !data.flags ||
+      !Array.isArray(data.visited)
+    )
       return null;
-    }
-  }
-  
-  public exportSave(slot: number): string | null {
-    const data = localStorage.getItem(this.saveKeyPrefix + slot);
-    return data;
-  }
-  
-  public importSave(slot: number, data: string): boolean {
-    if (slot < 1 || slot > this.saveSlots) return false;
-    
-    try {
-      // Validate data
-      JSON.parse(data);
-      localStorage.setItem(this.saveKeyPrefix + slot, data);
-      return true;
-    } catch (error) {
-      console.error('Failed to import save:', error);
-      return false;
-    }
-  }
-  
-  public getSaveSlots(): number {
-    return this.saveSlots;
+    return { ...fresh(), ...data };
+  } catch {
+    return null;
   }
 }

@@ -1,0 +1,6 @@
+- [x] Inspect original sources, plans, story data and Chromium build. Pack original sprite sheets.
+- [x] Play through Turnip Fields and check exterior and interior collision.
+- [x] Validate all routes, regions, chambers and story objectives.
+- [x] Play through the five chapters including magic, puzzles and boss fights.
+- [x] Check HUD, equipment, merchants, sound, settings and saves.
+- [x] Inspect browser captures and verify the production build and tests.

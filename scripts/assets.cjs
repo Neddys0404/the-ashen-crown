@@ -1,0 +1,126 @@
+// Pack the original transparent sheets into individual, pixel-aligned runtime sprites.
+// Cut lines follow the gutters of each sheet, including the wider final boss.
+const { PNG } = require('pngjs'),
+  fs = require('node:fs');
+function pack(name, prefix, xs, ys, height, threshold) {
+  const src = PNG.sync.read(fs.readFileSync('art/' + name + '.png'));
+  fs.mkdirSync('public/assets/' + name, { recursive: true });
+  let index = 0;
+  for (let j = 1; j < ys.length; j++) {
+    let cols = name === 'cast' && j === 5 ? [0, 219, 432, 652, 871, 1114, 1374] : xs;
+    for (let i = 1; i < cols.length; i++) {
+      let x0 = cols[i - 1],
+        x1 = cols[i],
+        y0 = ys[j - 1],
+        y1 = ys[j];
+      const pixel = (x, y) => (y * src.width + x) * 4;
+      const visible = (x, y) => src.data[pixel(x, y) + 3] >= threshold;
+      // Ignore scattered matte noise at the edges.
+      let l = x1,
+        r = x0,
+        t = y1,
+        b = y0;
+      for (let y = y0; y < y1; y++)
+        for (let x = x0; x < x1; x++) {
+          if (!visible(x, y) || !visible(x + 1, y) || !visible(x, y + 1)) continue;
+          l = Math.min(l, x);
+          r = Math.max(r, x + 1);
+          t = Math.min(t, y);
+          b = Math.max(b, y + 1);
+        }
+      let h = height,
+        w = Math.round((h * (r - l + 1)) / (b - t + 1));
+      const sprite = new PNG({ width: w, height: h });
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          let rgb = [0, 0, 0],
+            n = 0;
+          for (let u = 0; u < 4; u++)
+            for (let v = 0; v < 4; v++) {
+              const a = l + Math.floor(((x + u / 4) * (r - l + 1)) / w),
+                c = t + Math.floor(((y + v / 4) * (b - t + 1)) / h);
+              if (!visible(a, c)) continue;
+              n++;
+              for (let k = 0; k < 3; k++) rgb[k] += src.data[pixel(a, c) + k];
+            }
+          if (n >= 7) sprite.data.set([...rgb.map((s) => Math.round(s / n)), 255], (y * w + x) * 4);
+        }
+      fs.writeFileSync('public/assets/' + name + '/' + prefix + index++ + '.png', PNG.sync.write(sprite));
+    }
+  }
+}
+pack('buildings', 'b', [0, 362, 720, 1090, 1448], [0, 352, 705, 1086], 128, 194);
+pack('flora', 't', [0, 286, 565, 837, 1109, 1402], [0, 280, 556, 835, 1122], 96, 128);
+pack('props', 'p', [0, 229, 459, 687, 907, 1134, 1374], [0, 221, 466, 702, 940, 1145], 64, 225);
+pack('cast', 'c', [0, 234, 453, 681, 904, 1135, 1374], [0, 231, 462, 684, 894, 1145], 80, 145);
+pack('hero', 'h', [0, 320, 625, 924, 1254], [0, 318, 618, 925, 1254], 48, 222);
+// Four ground variants, worn road, deep water, cliff and stair treads per biome.
+const palettes = [
+  ['83b653', 'dfb573', '379cac', '887358'],
+  ['457c55', 'b69a62', '267586', '635856'],
+  ['b19a49', 'da9853', '447f94', '846759'],
+  ['968572', 'cfa573', '438e96', '6d5756'],
+  ['53a952', 'c8ab5b', '239eab', '617856'],
+  ['edbc71', 'd89756', '37adc1', 'b7694c'],
+  ['cce6fa', '90bdd9', '4898ca', '6481aa'],
+  ['54424b', '866159', 'ee501b', '483647'],
+  ['3e416d', '666295', '176fab', '443558'],
+  ['a1b476', 'd7c197', '4d9aac', '968782'],
+];
+let seed = 22;
+const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+palettes.forEach((colors, index) => {
+  const tile = new PNG({ width: 192, height: 24 });
+  for (let t = 0; t < 8; t++) {
+    const base = colors[Math.min(3, Math.max(0, t - 3))].match(/../g).map((v) => parseInt(v, 16));
+    function rect(x, y, w, h, tint) {
+      for (let j = Math.max(0, y); j < Math.min(y + h, 24); j++)
+        for (let i = Math.max(0, x); i < Math.min(x + w, 24); i++)
+          tile.data.set(
+            [...base.map((v) => Math.min(255, Math.max(0, v + tint))), 255],
+            (j * 192 + t * 24 + i) * 4,
+          );
+    }
+    rect(0, 0, 24, 24, 0);
+    for (let i = 0; i < 39; i++)
+      rect(
+        Math.floor(random() * 24),
+        Math.floor(random() * 24),
+        1 + random() * 4,
+        random() * 2,
+        Math.round(random() * 15 - 8),
+      );
+    if (t < 4)
+      for (let i = 0; i < t; i++) {
+        let x = ~~(random() * 21),
+          y = ~~(random() * 20);
+        rect(x, y + 3, 4, 1, -20);
+        rect(x + 1, y + 1, 1, 2, -18);
+        rect(x + 3, y, 1, 3, 20);
+        rect(x, y + 1, 1, 1, 27);
+      }
+    if (t === 4)
+      for (let i = 0; i < 9; i++) {
+        let x = ~~(random() * 22),
+          y = ~~(random() * 22);
+        rect(x, y + 1, 3, 1, -22);
+        rect(x, y, 2, 1, 23);
+      }
+    if (t === 5) for (let i = 0; i < 5; i++) rect(~~(random() * 22), ~~(random() * 22), random() * 9, 1, 21);
+    if (t === 6)
+      for (let y = 0; y < 24; y += 8)
+        for (let x = -(y % 16 ? 6 : 0); x < 24; x += 12) {
+          rect(x, y, 12, 8, -35);
+          rect(x + 1, y, 11, 7, ~~(random() * 22 - 12));
+          rect(x + 1, y, 10, 1, 34);
+          rect(x + 2, y + 1, 1, 5, 13);
+          rect(x + 3, y + 6, 9, 1, -22);
+        }
+    if (t === 7)
+      for (let y = 0; y < 24; y += 4) {
+        rect(0, y, 24, 1, 58);
+        rect(0, y + 3, 24, 1, -35);
+      }
+  }
+  fs.writeFileSync('public/assets/tilesets/' + index + '.png', PNG.sync.write(tile));
+});
