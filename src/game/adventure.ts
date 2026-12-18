@@ -1,4 +1,3 @@
-import { chapters } from './chapters';
 import { tales, taleKey, choiceKey, progress, questions } from './tales';
 import { floors } from './labyrinth';
 import { fresh, level, maxHP, save, tier, type Run, type Point } from '../systems/persistence/SaveSystem';
@@ -9,6 +8,7 @@ import {
   open,
   route,
   sites,
+  revealed,
   trials,
   accessible,
   nextRoad,
@@ -18,10 +18,10 @@ import {
   type Site,
   type Foe,
 } from './world';
-import { stage, fork, lines } from './story';
+import { stage, fork, lines, availableTargets } from './story';
 import { items } from '../data/items/items';
 import { Score } from './audio';
-const chaptersIds = new Set(chapters.flatMap((c) => c.scenes.map((scene) => scene[1])));
+
 export type Monster = Foe & {
   moving: boolean;
   left: boolean;
@@ -129,8 +129,8 @@ export class Adventure {
   get objective() {
     const i = this.s.tracking;
     if (this.tracked) return taleKey(i, progress(this.s, i) % 3);
-    if (this.quest?.targets.includes(this.s.focus) && !this.s.flags[this.s.focus]) return this.s.focus;
-    return this.quest?.targets.find((k) => !this.s.flags[k]);
+    const active = availableTargets(this.quest, this.s.flags);
+    return active.includes(this.s.focus) ? this.s.focus : active[0];
   }
   conversation = -1;
   inquiry = '';
@@ -370,7 +370,7 @@ export class Adventure {
   advance(id: string) {
     const s = this.s,
       q = this.quest;
-    if (!q?.targets.includes(id) || s.flags[id]) return false;
+    if (!availableTargets(q, s.flags).includes(id)) return false;
     s.flags[id] = true;
     if (id === 'crop') s.gold += 5;
     if (id === 'road1' && !s.flags.spotted) {
@@ -454,6 +454,7 @@ export class Adventure {
     const m = this.map,
       s = this.s,
       t = m.boss ? trials[m.boss] : null;
+    if (!revealed(o, s)) return;
     const tell = (v: string) => this.say(o.name, v, o.sprite);
     this.path = [];
     if (o.id.startsWith('tale-')) return this.tale(o);
@@ -570,8 +571,7 @@ export class Adventure {
       return;
     }
     if (questions[o.id] && s.flags[o.id]) this.inquiry = o.id;
-    if (!s.flags[o.id] && chaptersIds.has(o.id))
-      return tell('Come back when you have followed the trail here.');
+    if (!s.flags[o.id] && lines[o.id]) return tell('Safe travels, Kael.');
     s.seen[o.id] = (s.seen[o.id] || 0) + 1;
     const after =
       s.flags.captive && o.id === 'ana'

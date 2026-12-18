@@ -1,8 +1,12 @@
 # The Ashen Crown • Gameplay gallery
 
-Captured in Chromium at 1280 × 720. The last section reveals the ending.
+Captured in Chromium at 1280 × 720, with terrain details shown at the native 640 × 360 resolution. The last section reveals the ending.
 
-[Garden and well](turnip-garden.png) · [Villagers on their rounds](village-walk.png) · [Local map](local-map.png) · [Local stories](local-tales.png) · [Bea’s decision](seed-choice.png)
+[Turnip garden](turnip-garden.png) · [Villagers on their rounds](village-walk.png) · [Local map](local-map.png) · [Local stories](local-tales.png) · [Bea’s decision](seed-choice.png)
+
+## Terrain and discovery
+
+[Reedbank before the lantern](mill-before.png) · [Cistern revealed](mill-after.png) · [Cliff stairs](terrace.png) · [District road](district-road.png) · [Temple entrance](temple-approach.png) · [Buried Grove walls](buried-grove.png)
 
 ## Outlying areas
 

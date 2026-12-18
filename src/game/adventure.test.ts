@@ -279,6 +279,9 @@ it('offers two distinct follow-up conversations at every pivotal meeting', () =>
 });
 it('keeps every on-duty resident on passable ground and animates a route', () => {
   const s = fresh();
+  s.step = story.findIndex((q) => q.targets.includes('lyssara'));
+  for (const m of Object.values(world))
+    for (const o of m.sites) if (o.kind === 'talk' && o.id !== 'lyssara') s.flags[o.id] = true;
   for (const m of Object.values(world)) {
     const moving = new Set<string>();
     for (let j = 0; j < 120; j++) {
@@ -318,4 +321,62 @@ it('rejects bypasses and distinguishes each outer dungeon mechanism', () => {
     if (['coil', 'captive', 'cinder', 'priest'].includes(id)) expect(g.s.flags[id + '-c']).toBeFalsy();
     if (id === 'shade') expect(g.nearby?.id).toBe('shade-a');
   }
+});
+
+it('reveals the harvest only after Henrik asks, and removes it once collected', () => {
+  const g = run();
+  const crop = g.map.sites.find((o) => o.id === 'crop')!;
+  Object.assign(g.s, { x: crop.x, y: crop.y, focus: 'crop' });
+  expect(g.objective).toBe('henrik');
+  expect(g.nearby?.id).not.toBe('crop');
+  g.interact(crop);
+  expect(g.advance('crop')).toBe(false);
+  expect(g.s.gold).toBe(20);
+  g.advance('henrik');
+  expect(g.nearby?.id).toBe('crop');
+  g.interact();
+  expect(g.s.gold).toBe(25);
+  expect(g.nearby?.id).not.toBe('crop');
+});
+
+it('withholds every local clue until accepted, even when tracking the offer', () => {
+  for (const i of tales.keys()) {
+    const s = fresh();
+    s.tracking = i;
+    const keys = [0, 1, 2].map((n) => taleKey(i, n));
+    for (let n = 0; n <= 3; n++) {
+      const displayed = Object.values(world)
+        .flatMap((m) => sites(m, s))
+        .map((o) => o.id);
+      expect(displayed).toContain(keys[0]);
+      for (const j of [1, 2]) expect(displayed.includes(keys[j])).toBe(n === j);
+      if (n < 3) s.flags[keys[n]] = true;
+      s.tracking = -1;
+    }
+  }
+});
+
+it('keeps undiscovered locations off the map and out of routing until revealed', () => {
+  const g = run(),
+    s = g.s;
+  for (const m of Object.values(world)) {
+    const visible = sites(m, s);
+    for (const o of m.sites.filter((o) => o.inset && o.kind === 'door')) {
+      expect(visible.some((a) => a.id === o.id)).toBe(false);
+      expect(accessible(m, o, s)).toBe(false);
+      expect(nextRoad(m, world[o.to!], s)).toBeUndefined();
+    }
+  }
+  expect(
+    g.objects.some((o) => ['stitch', 'mask', 'writ', 'cart', 'window', 'well', 'miller'].includes(o.id)),
+  ).toBe(false);
+  s.step = story.findIndex((q) => q.targets.includes('oldkey'));
+  s.map = 'reedbank';
+  expect(g.target?.id).toBe('oldkey');
+  expect(g.objects.some((o) => o.id === 'mill-stair')).toBe(false);
+  g.advance('oldkey');
+  expect(g.target?.id).toBe('mill-stair');
+  expect(sites(world.cistern, s).some((o) => o.id === 'mother')).toBe(false);
+  g.advance('chalk');
+  expect(sites(world.cistern, load(0)!).some((o) => o.id === 'mother')).toBe(true);
 });

@@ -1,7 +1,7 @@
-import { tales, taleKey } from './tales';
+import { tales, taleKey, progress } from './tales';
 import { floors } from './labyrinth';
 import { chapters, type Scene } from './chapters';
-import { stage } from './story';
+import { stage, story, availableTargets } from './story';
 import type { Point, Run } from '../systems/persistence/SaveSystem';
 export type XY = [number, number];
 export type Prop = Point & { sprite: string; size: number; wide?: number; deep?: number; flat?: boolean };
@@ -13,6 +13,8 @@ export type Site = Point & {
   sprite: string;
   size: number;
   to?: string;
+  inset?: boolean;
+  approach?: XY[];
   kind?: string;
   text?: string;
 };
@@ -31,6 +33,8 @@ export type Area = {
   bridges: number[];
   ponds: number[][];
   walls: Set<number>;
+  structure: Set<number>;
+  terraces: { x: number; y: number; w: number; stair: number }[];
   ground: Uint8Array;
   room?: string;
   boss?: string;
@@ -129,12 +133,21 @@ function area(id: string, name: string, region: number, w = 64, h = 42): Area {
     bridges: [],
     ponds: [],
     walls: new Set(),
+    structure: new Set(),
+    terraces: [],
     ground: new Uint8Array(w * h),
     entry: [4, 20],
   });
 }
 function wall(m: Area, x: number, y: number, w = 1, h = 1) {
   for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) m.walls.add(coord(x + i, y + j));
+}
+function partition(m: Area, x: number, y: number) {
+  m.structure.add(coord(x, y));
+  wall(m, x, y);
+}
+export function solid(m: Area, x: number, y: number) {
+  return x < 1 || y < 1 || x >= m.w - 1 || y >= m.h - 1 || m.structure.has(coord(x, y));
 }
 function prop(m: Area, sprite: string, x: number, y: number, size: number, wide = 0, deep = 1, flat = false) {
   m.props.push({ sprite, x, y, size, wide, deep, flat });
@@ -193,7 +206,13 @@ function room(
   site(m, 'door-' + id, name, x, y, 'b' + b, size, 'door', '', id);
   wall(m, x - Math.floor(size / 48), y - 3, Math.floor(size / 48) * 2 + 1, 3);
   site(r, 'exit', 'Return to ' + m.name, 12, 12, 'stairs', 32, 'portal', '', m.id);
-  for (let x = 1; x < 23; x++) prop(r, 'wall', x, 1, 32, 1);
+  for (let x = 1; x < 23; x++) partition(r, x, 1);
+  // Recess the corners and the sides of the threshold into the cutaway.
+  for (const side of [1, 22]) {
+    for (const y of [2, 3, 11, 12]) partition(r, side, y);
+    for (let j = 1; j < (role === 'royal' || role === 'temple' ? 5 : 3); j++)
+      partition(r, side === 1 ? side + j : side - j, 12);
+  }
   for (let x of [2, 21]) {
     prop(r, 'p11', x, 3, 34, 1);
     prop(r, 'p11', x, 11, 34, 1);
@@ -204,9 +223,9 @@ function room(
     royal = role === 'royal';
   if (!royal && !temple) {
     for (let x of [7, 15]) prop(r, 'p28', x, 2, 32);
-    prop(r, 'p0', 20, 11, 32, 1);
+    prop(r, 'p0', 19, 11, 27, 1);
     prop(r, 'p1', 4, 11, 25);
-    if (role === 'inn') for (let y = 2; y < 7; y++) prop(r, 'wall', 16, y, 30, 1);
+    if (role === 'inn') for (let y = 2; y < 7; y++) partition(r, 16, y);
   }
   for (let x of [4, 18])
     prop(
@@ -642,10 +661,6 @@ for (const [a, b] of roads)
     }
     if (i === j + 1) m.entry = [tx, ty];
     link(m, regions[j], tx, ty, titles[j], j === i + 1 ? 'road' + j : 'to-' + regions[j]);
-    const near = m.roads
-      .flat()
-      .reduce((p, q) => (dist(pos(p), { x: tx, y: ty }) < dist(pos(q), { x: tx, y: ty }) ? p : q));
-    m.roads.push([near, [(near[0] + tx) / 2 + 1, (near[1] + ty) / 2 - 1], [tx, ty]]);
   }
 const { fields: f, woods, autumn, works, jungle, desert, ice, lava, deep, palace } = world;
 room(
@@ -947,8 +962,9 @@ function outerFloor(parent: Area, vault: Area, id: string) {
       const x = i * 4 + 3,
         y = j * 4 + 3;
       if (k === '#') {
-        for (let a = -2; a < 2; a++) for (let b = -2; b < 2; b++) prop(m, 'wall', x + a, y + b, 27, 1);
-        if ((i + j) % 3 === 0) prop(m, f.mural, x, y, 54);
+        for (let a = -2; a < 2; a++) for (let b = -2; b < 2; b++) partition(m, x + a, y + b);
+        if ((i + j) % 3 === 0 && f.layout[j + 1] && f.layout[j + 1][i] !== '#')
+          prop(m, f.mural, x, y + 1, 31);
       } else if (k === 'S') {
         m.entry = [x, y];
         site(m, 'exit', parent.name, x, y, 'stairs', 32, 'portal', '', parent.id);
@@ -970,16 +986,43 @@ function outerFloor(parent: Area, vault: Area, id: string) {
   return m;
 }
 
-function dungeon(m: Area, id: string, name: string, x: number, y: number, b: number) {
+function mouth(
+  m: Area,
+  id: string,
+  name: string,
+  x: number,
+  y: number,
+  to: string,
+  art: string,
+  secret = false,
+) {
+  const entrance: Site = site(m, id, name, x, y, art, 72, secret ? 'secret' : 'door', '', to);
+  entrance.inset = true;
+  // The cliff remains solid even before the doorway is revealed.
+  wall(m, x - 3, y - 3, 7, 3);
+  wall(m, x - 2, y - 4, 5);
+}
+function dungeon(m: Area, id: string, name: string, x: number, y: number) {
   const t = trials[id],
     r = area(id + '-vault', name, m.region, 32, 27);
   r.boss = id;
   const approach = outerFloor(m, r, id);
   r.entry = [16, 24];
-  site(m, 'door-' + id, name, x, y, 'b' + b, b === 11 ? 174 : 114, 'door', '', approach.id);
-  wall(m, x - 2, y - 3, 5, 3);
+  for (const side of [1, 30])
+    for (let dx = 0; dx < 3; dx++)
+      for (let dy = 0; dy < 3 - dx; dy++)
+        for (const y of [1 + dy, 25 - dy]) partition(r, side === 1 ? side + dx : side - dx, y);
+  mouth(
+    m,
+    'door-' + id,
+    name,
+    x,
+    y,
+    approach.id,
+    ['', 'l1', '', 'b5', 'l5', '', 'b5', 'l12', 'l15', 'b5'][m.region],
+  );
   site(r, 'exit', 'Leave ' + name, 16, 25, 'stairs', 36, 'portal', '', approach.id);
-  for (let x = 1; x < 31; x++) if (x < 15 || x > 17) prop(r, 'wall', x, 13, 36, 1);
+  for (let x = 1; x < 31; x++) if (x < 15 || x > 17) partition(r, x, 13);
   site(r, 'gate', 'Sealed passage', 16, 13, 'gate', 52, 'gate', t.lock);
   site(r, 'hint', 'Inscription', 13, 22, 'p29', 24, 'read', t.lock);
   // Encounters share a central gate, with different cover and flanking lanes.
@@ -1096,13 +1139,13 @@ function dungeon(m: Area, id: string, name: string, x: number, y: number, b: num
   );
   if (id === 'priest') site(r, 'altar', 'Hollow Altar', 16, 3, 'p22', 54, 'read');
 }
-dungeon(woods, 'hart', 'Thornbarrow Cave', 47, 16, 5);
-dungeon(works, 'brass', 'The Iron Foundry', 52, 12, 6);
-dungeon(jungle, 'coil', 'Temple of Tides', 49, 22, 8);
-dungeon(ice, 'captive', 'Shattered Peaks Cave', 14, 17, 5);
-dungeon(lava, 'cinder', 'Ashen Keep', 18, 14, 3);
-dungeon(deep, 'shade', 'Vault of Years', 14, 19, 5);
-dungeon(palace, 'priest', 'Hollow Altar', 44, 9, 11);
+dungeon(woods, 'hart', 'Thornbarrow Cave', 47, 16);
+dungeon(works, 'brass', 'The Iron Foundry', 52, 12);
+dungeon(jungle, 'coil', 'Temple of Tides', 49, 22);
+dungeon(ice, 'captive', 'Shattered Peaks Cave', 14, 17);
+dungeon(lava, 'cinder', 'Ashen Keep', 18, 14);
+dungeon(deep, 'shade', 'Vault of Years', 14, 19);
+dungeon(palace, 'priest', 'Hollow Altar', 44, 9);
 export function river(m: Area, y: number) {
   const p = m.water;
   if (!p.length) return -100;
@@ -1120,9 +1163,9 @@ export function water(m: Area, x: number, y: number) {
 export function bridge(m: Area, x: number, y: number) {
   return m.bridges.some((b) => Math.abs(y - b) < 1.45 && Math.abs(x - river(m, b)) < 3.8);
 }
-function roadDistance(m: Area, x: number, y: number) {
+export function roadDistance(m: Area, x: number, y: number, roads = m.roads) {
   let best = 100;
-  for (let line of m.roads)
+  for (let line of roads)
     for (let i = 1; i < line.length; i++) {
       const [a, b] = line[i - 1],
         [c, d] = line[i],
@@ -1137,14 +1180,13 @@ function roadDistance(m: Area, x: number, y: number) {
 const passage = area('passage', 'Rootwater Passage', 1, 31, 17);
 passage.room = 'cavern';
 passage.entry = [3, 14];
-site(woods, 'root-door', 'Roots behind the falls', 15, 32, 'p5', 22, 'secret', '', 'passage');
-site(autumn, 'copper-door', 'Copperleaf sluice', 7, 15, 'p10', 36, 'secret', '', 'passage');
+mouth(woods, 'root-door', 'Roots behind the falls', 12, 36, 'passage', 'l1', true);
+mouth(autumn, 'copper-door', 'Copperleaf sluice', 8, 17, 'passage', 'b5', true);
 site(passage, 'exit', 'Back to Blackthorn', 3, 15, 'stairs', 32, 'portal', '', 'woods');
 site(passage, 'sluice', 'Sluice to Copperleaf', 27, 3, 'stairs', 32, 'portal', '', 'autumn');
 site(passage, 'winch', 'Rusty winch', 23, 10, 'p19', 33, 'winch');
 for (let x of [8, 15, 22]) {
-  for (let y = 1; y <= 15; y++)
-    if (Math.abs(y - (x === 15 ? 13 : 4)) > 1) prop(passage, 'cliff', x, y, 28, 1);
+  for (let y = 1; y <= 15; y++) if (Math.abs(y - (x === 15 ? 13 : 4)) > 1) partition(passage, x, y);
 }
 for (let [x, y] of [
   [3, 4],
@@ -1168,13 +1210,8 @@ export const districts: [string, string, number, number, number, number][] = [
   ['hush', 'The Hushed Grotto', 35, 20, 19, 35],
   ['lanterns', 'Lantern Ward', 27, 39, 11, 40],
 ];
-const arches = [1, 1, 1, 8, 5, 8, 11, 12, 15, 1];
-const vegetation = [0, 0, 4, 3, 6, 9, 10, 12, 14, 3];
+const vegetation = ['l0', 'l0', 'l4', 't2', 'l6', 'l9', 'l10', 't16', 'l14', 't19'];
 const terrain = [3, 3, 4, 9, 7, 9, 11, 13, 14, 3];
-const sign = (m: Area, id: string, name: string, x: number, y: number, to: string, art: number) => {
-  site(m, id, name, x, y, 'l' + art, 90, 'pass', '', to);
-  for (const dx of [-2, 2]) wall(m, x + dx, y - 1, 1, 2);
-};
 districts.forEach(([id, name, top, bottom, first, last], i) => {
   const parent = world[regions[i]],
     m = area(id, name, i, 64, 50);
@@ -1186,7 +1223,7 @@ districts.forEach(([id, name, top, bottom, first, last], i) => {
   ];
   m.bridges = [first, last];
   m.ponds = [[i % 2 ? 14 : 53, 24, 5, 3]];
-  m.entry = [6, 25];
+  m.entry = [3, 25];
   m.roads = [
     [
       [6, 25],
@@ -1207,7 +1244,7 @@ districts.forEach(([id, name, top, bottom, first, last], i) => {
     ],
     [
       [50, first],
-      [45, 10],
+      [50, 11],
       [54, 6],
     ],
     [
@@ -1215,8 +1252,8 @@ districts.forEach(([id, name, top, bottom, first, last], i) => {
       [55, 43],
     ],
   ];
-  sign(parent, 'path-' + id, name, 75, 46, id, arches[i]);
-  link(m, parent.id, 6, 25, parent.name, 'exit');
+  link(parent, id, 85, 45, name, 'path-' + id);
+  link(m, parent.id, 3, 25, parent.name, 'exit');
   chest(m, 55, 7);
   const decor = rand(784 + i);
   for (let n = 0; n < 5; n++) {
@@ -1231,14 +1268,14 @@ districts.forEach(([id, name, top, bottom, first, last], i) => {
 const cistern = area('cistern', 'The Drowned Cistern', 0, 37, 27);
 cistern.room = 'cavern';
 cistern.entry = [5, 23];
-sign(world.reedbank, 'mill-stair', 'The Drowned Cistern', 46, 10, 'cistern', 1);
-link(cistern, 'reedbank', 5, 24, 'Up to the mill', 'exit');
+mouth(world.reedbank, 'mill-stair', 'The Drowned Cistern', 46, 10, 'cistern', 'l1');
+site(cistern, 'exit', 'Up to the mill', 5, 24, 'stairs', 32, 'portal', '', 'reedbank');
 for (const [x, gap] of [
   [9, 5],
   [18, 19],
   [27, 8],
 ])
-  for (let y = 1; y < 26; y++) if (Math.abs(y - gap) > 1) prop(cistern, 'wall', x, y, 33, 1);
+  for (let y = 1; y < 26; y++) if (Math.abs(y - gap) > 1) partition(cistern, x, y);
 for (const [x, y] of [
   [6, 6],
   [14, 14],
@@ -1320,15 +1357,9 @@ function place([map, id, name, sprite, text]: Scene, kind = 'story') {
     person ? 'talk' : kind,
     text,
   );
-  if (!m.room) {
-    const near = m.roads.flat().reduce((p, q) => (dist(pos(p), { x, y }) < dist(pos(q), { x, y }) ? p : q));
-    m.roads.push([near, [(near[0] + x) / 2 + 1, (near[1] + y) / 2 - 1], [x, y]]);
-    const i = m.region;
-    prop(m, 'l' + terrain[i], x - 1.25, y + 0.4, 20);
-    if (person) {
-      prop(m, ['p24', 'p4', 'p10', 'p19', 'p1', 'p27', 'p11', 'p18', 't17', 'p28'][i], x + 1.6, y - 1, 33);
-      prop(m, 'l' + vegetation[i], x - 2, y - 1.7, 62);
-    }
+  // No permanent props or blind road spurs at undiscovered investigation sites.
+  if (id.startsWith('tale-') && id.endsWith('-0')) {
+    prop(m, vegetation[m.region], x - 2, y - 1.7, 62);
   }
 }
 for (const chapter of chapters) for (const scene of chapter.scenes) place(scene);
@@ -1342,8 +1373,8 @@ tales.forEach((t, i) => {
 for (let i = 1; i <= 9; i++) {
   const a = world[districts[i][0]],
     b = world[districts[i === 9 ? 1 : i + 1][0]];
-  link(a, b.id, ...clearPlace(a, [59, 14]), b.name);
-  link(b, a.id, ...clearPlace(b, [5, 39]), a.name);
+  link(a, b.id, ...clearPlace(a, [61, 14]), b.name);
+  link(b, a.id, ...clearPlace(b, [3, 39]), a.name);
 }
 const mobs = [
   'Inquisitor',
@@ -1358,19 +1389,69 @@ const mobs = [
   'Crown knight',
 ];
 const enemies = [12, 13, 15, 16, 17, 18, 19, 20, 21, 22];
+// Preserve the authored bends on open ground. Around rock, ponds and
+// buildings, simplify the same collision-safe paths used by click-to-walk.
+function trail(m: Area, start: Point, end: Point): XY[] {
+  const line: XY[] = [[start.x, start.y]];
+  const clear = (a: Point, b: Point) => {
+    const count = Math.ceil(dist(a, b) * 3);
+    for (let j = 1; j < count; j++) {
+      const t = j / count;
+      if (!open(m, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return false;
+    }
+    return true;
+  };
+  if (!clear(start, end)) {
+    const path = route(m, start, end);
+    let k = 0;
+    while (k < path.length - 1) {
+      let j = path.length - 1;
+      while (j > k + 1 && !clear(path[k], path[j])) j--;
+      line.push([path[j].x, path[j].y]);
+      k = j;
+    }
+  } else line.push([end.x, end.y]);
+  return line;
+}
 function landscape(m: Area) {
   const i = m.region,
     d = designs[i],
     random = rand(77 + i);
-  // Branches lead to each entrance. The cache stays off the signed roads.
-  for (let s of m.sites.filter((s) => s.kind === 'door' || s.kind === 'stone' || s.kind === 'talk')) {
-    let [x, y] = d.road.reduce((a, b) => (dist(pos(a), s) < dist(pos(b), s) ? a : b));
-    if (!i || !regions.includes(m.id) || s.x > 63 || s.y > 41) continue;
-    m.roads.push([
-      [x, y],
-      [(s.x + x) / 2 + random() * 3 - 1.5, (s.y + y) / 2 + 1],
-      [s.x, s.y],
-    ]);
+  // Mark river collision first so approach paths can use actual crossings.
+  for (let y = 0; y < m.h; y++)
+    for (let x = 0; x < m.w; x++) if (water(m, x, y) < 0.05 && !bridge(m, x, y)) wall(m, x, y);
+  m.roads = m.roads.map((line) => {
+    const points = line.map(([x, y]) => nearest(m, { x: Math.round(x), y: Math.round(y) }));
+    const road: XY[] = [[points[0].x, points[0].y]];
+    for (let n = 1; n < points.length; n++) road.push(...trail(m, points[n - 1], points[n]).slice(1));
+    return road;
+  });
+  const anchors = m.roads
+    .flat()
+    .map(([x, y]) => ({ x: Math.round(x), y: Math.round(y) }))
+    .filter((p) => open(m, p.x, p.y));
+  for (const o of m.sites) {
+    if (!o.to && o.kind !== 'stone') continue;
+    if (o.kind === 'secret') continue;
+    const dest = o.kind === 'door' ? { x: o.x, y: o.y + 1 } : o;
+    const start = anchors.reduce((a, b) => (dist(a, dest) < dist(b, dest) ? a : b));
+    const line = trail(m, start, dest);
+    if (o.kind === 'door') line.push([o.x, o.y]);
+    if (o.kind === 'portal') {
+      const edges: XY[] = [
+        [0, o.y],
+        [m.w - 1, o.y],
+        [o.x, 0],
+        [o.x, m.h - 1],
+      ];
+      const edge = edges.reduce((a, b) => (dist(pos(a), o) < dist(pos(b), o) ? a : b));
+      // Carry the path through the sign and out of the playfield.
+      m.roads.push([[o.x, o.y], edge]);
+    }
+    if (line.length > 1) {
+      if (o.inset) o.approach = line;
+      m.roads.push(line);
+    }
   }
   for (let b of m.bridges)
     if (!m.roads.some((line) => line.some((p) => Math.abs(p[1] - b) < 2 && Math.abs(p[0] - river(m, b)) < 5)))
@@ -1382,32 +1463,72 @@ function landscape(m: Area) {
   for (let y = 0; y < m.h; y++)
     for (let x = 0; x < m.w; x++) {
       const wet = water(m, x, y) < 0.05 && !bridge(m, x, y);
-      if (wet) wall(m, x, y);
+
       m.ground[y * m.w + x] = wet ? 2 : roadDistance(m, x, y) < 1.55 ? 1 : 0;
     }
-  // Broken escarpments with stairways.
-  const ridge = [6, 8, 33, 29, 10, 34, 6, 28, 7, 26][i];
-  for (let x = 3; x < m.w - 3; x++) {
-    const y = ridge + Math.round(Math.sin(x / 5));
-    if (m.ground[y * m.w + x] || m.sites.some((s) => dist(s, { x, y }) < 3)) continue;
-    if (x % 12 < 2) prop(m, 'stairs', x, y, 24, 0, 1, true);
-    else if (x % 19 > 3) prop(m, 'cliff', x, y, 29, 1);
+  // A terrace has an upper walkable shelf, a rim on three sides and a
+  // two-tile staircase cut into its exposed southern rock face.
+  const shelf = rand(257 + i * 31 + m.w);
+  const occupied = new Set<number>();
+  for (let n = 0; n < 500 && m.terraces.length < (m.w > 70 ? 5 : 3); n++) {
+    const w = 8 + Math.floor(shelf() * 6),
+      x = 2 + Math.floor(shelf() * (m.w - w - 4)),
+      y = 2 + Math.floor(shelf() * (m.h - 10));
+    if (m.sites.some((o) => o.x >= x - 3 && o.x <= x + w + 2 && o.y >= y - 3 && o.y <= y + 9)) continue;
+    let clear = true;
+    for (let a = x - 1; a <= x + w && clear; a++)
+      for (let b = y - 1; b <= y + 6; b++)
+        if (
+          m.ground[b * m.w + a] ||
+          m.walls.has(coord(a, b)) ||
+          occupied.has(coord(a, b)) ||
+          (m.id === 'fields' && a >= 11 && a <= 21 && b >= 21 && b <= 28)
+        ) {
+          clear = false;
+          break;
+        }
+    if (!clear) continue;
+    const stair = x + 2 + Math.floor(shelf() * (w - 5));
+    m.terraces.push({ x, y, w, stair });
+    for (let a = x; a < x + w; a++)
+      for (let b = y; b < y + 6; b++) {
+        occupied.add(coord(a, b));
+        if (a === x || a === x + w - 1 || b === y || (b >= y + 4 && (a < stair || a > stair + 1)))
+          wall(m, a, b);
+      }
+    prop(m, vegetation[i], stair < x + w / 2 ? x + w - 2 : x + 1, y + 2, 48);
+    prop(m, 'l' + terrain[i], x + Math.floor(w / 2), y + 1, 21);
+  }
+  // Reserve the whole approach before scattering rocks or tall trees.
+  for (const t of m.terraces) {
+    const foot = { x: t.stair, y: t.y + 6 };
+    const closest = anchors.reduce((a, b) => (dist(a, foot) < dist(b, foot) ? a : b));
+    for (const p of route(m, foot, closest)) occupied.add(coord(p.x, p.y));
+    for (let y = t.y + 6; y < t.y + 9; y++)
+      for (let x = t.stair - 1; x <= t.stair + 2; x++) occupied.add(coord(x, y));
   }
   const free = (x: number, y: number) =>
     x >= 0 &&
     y >= 0 &&
     x < m.w &&
     y < m.h &&
+    !occupied.has(coord(x, y)) &&
     !m.ground[y * m.w + x] &&
     !m.walls.has(coord(x, y)) &&
-    !m.sites.some((s) => Math.abs(s.x - x) < (s.kind === 'door' ? 4 : 1.6) && y > s.y - 5 && y < s.y + 3) &&
+    !m.sites.some(
+      (s) =>
+        Math.abs(s.x - x) < (s.inset ? 5 : s.kind === 'door' ? 4 : s.to ? 2.6 : 1.6) &&
+        y > s.y - 5 &&
+        y < s.y + (s.to ? 5 : 3),
+    ) &&
     !(i === 0 && x >= 12 && x <= 20 && y >= 21 && y <= 28);
   function tree(x: number, y: number) {
-    if (!free(x, y)) return;
+    if (!free(x, y) || m.terraces.some((t) => x >= t.x - 1 && x <= t.x + t.w && y >= t.y + 6 && y < t.y + 10))
+      return;
     const k = d.skins[Math.floor(random() * d.skins.length)];
     prop(
       m,
-      random() < 0.31 ? 'l' + vegetation[i] : 't' + k,
+      random() < 0.31 ? vegetation[i] : 't' + k,
       x,
       y,
       Math.round((k === 10 || k === 17 || k === 18 ? 40 : 68) + random() * 32),
@@ -1520,14 +1641,35 @@ export function route(m: Area, start: Point, end: Point, s?: Run, radius = 0) {
   }
   return [];
 }
+const storyIds = new Set(story.flatMap((q) => q.targets));
+const sceneIds = new Set(chapters.flatMap((c) => c.scenes.map((scene) => scene[1])));
+
+export function revealed(o: Site, s: Run, active = availableTargets(stage(s.step, s.flags), s.flags)) {
+  if (o.id === 'lyssara' && (s.companion || !active.includes(o.id))) return false;
+  if (o.id.startsWith('tale-')) {
+    const [, i, n] = o.id.split('-').map(Number);
+    return n === 0 || progress(s, i) === n;
+  }
+  if (o.id === 'mill-stair') return !!s.flags.oldkey;
+  if (o.to && world[o.to].floor && o.kind === 'door') {
+    const trial = world[o.to].floor!;
+    return !!s.flags[trial] || active.includes(trial);
+  }
+  if (!storyIds.has(o.id) || o.to) return true;
+  // Residents can stay in town. A temporary witness appears with their scene.
+  if (o.kind === 'talk' && (!sceneIds.has(o.id) || s.flags[o.id])) return true;
+  return active.includes(o.id);
+}
+
+export function visibleRoads(m: Area, s: Run) {
+  const hidden = m.sites.filter((o) => o.approach && !revealed(o, s)).map((o) => o.approach);
+  return hidden.length ? m.roads.filter((line) => !hidden.includes(line)) : m.roads;
+}
+
 export function sites(m: Area, s: Run, pauses: Record<string, number> = {}) {
+  const active = availableTargets(stage(s.step, s.flags), s.flags);
   return m.sites
-    .filter(
-      (o) =>
-        !(o.id === 'lyssara' && s.companion) &&
-        !(o.id === 'listen' && !s.flags.window) &&
-        !(o.id === 'window' && s.flags.window),
-    )
+    .filter((o) => revealed(o, s, active))
     .map((o) => {
       if (o.kind === 'block' && s.blocks[m.id]) return { ...o, ...s.blocks[m.id] };
       if (o.kind === 'talk' || o.kind === 'shop' || o.kind === 'forge' || o.kind === 'inn') {
@@ -1583,7 +1725,7 @@ for (const m of Object.values(world))
     if (path.length > 1 && path.length <= 8) rounds.set(o, path);
   }
 export function accessible(from: Area, exit: Site, s: Run) {
-  if (!exit.to) return false;
+  if (!exit.to || !revealed(exit, s)) return false;
   const to = world[exit.to];
   if (['sluice', 'copper-door'].includes(exit.id)) return !!s.flags.sluiceOpen;
   if (to.id === 'hall' && !s.flags.listen) return false;

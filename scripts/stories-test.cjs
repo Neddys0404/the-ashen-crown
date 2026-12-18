@@ -10,6 +10,7 @@ require('./browser.cjs')(async ({ page, click, press, wait, shot, state, modal, 
   await close();
   await press('m');
   await click('open/local');
+  assert.equal(await page.$('[data-act="walk/tale-0-2"]'), null);
   await shot('local-map');
   await press('Escape');
   await press('Tab');
@@ -25,6 +26,14 @@ require('./browser.cjs')(async ({ page, click, press, wait, shot, state, modal, 
     await press('e');
     if (h.goal === 'path-reedbank') await shot('reedbank');
     if (n !== 5) await close();
+    if (n === 1 || n === 3) {
+      await press('m');
+      await click('open/local');
+      const next = n === 1 ? 'tale-0-1' : 'tale-0-2';
+      assert.ok(await page.$('[data-act="walk/' + next + '"]'), 'revealed ' + next);
+      if (n === 1) assert.equal(await page.$('[data-act="walk/mill-stair"]'), null);
+      await press('Escape');
+    }
   }
   assert.equal(await modal(), 'dialogue');
   await shot('seed-choice');

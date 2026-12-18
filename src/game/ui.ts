@@ -1,9 +1,23 @@
 import { questions, tales, progress, chronicles } from './tales';
 import { Adventure, cost, type Panel } from './adventure';
-import { open, dist, grid, gates, roads, nextRoad, regions, titles, world, trials } from './world';
+import {
+  open,
+  solid,
+  visibleRoads,
+  roadDistance,
+  dist,
+  grid,
+  gates,
+  roads,
+  nextRoad,
+  regions,
+  titles,
+  world,
+  trials,
+} from './world';
 import { fresh, level, load, maxHP, tier, save as saveSlot } from '../systems/persistence/SaveSystem';
 import { items } from '../data/items/items';
-import { stage, fork, story, tiers, spells, lines } from './story';
+import { availableTargets, stage, fork, story, tiers, spells, lines } from './story';
 const sprite = (key: string) =>
   key
     ? '<img alt="" src="/assets/' +
@@ -58,11 +72,14 @@ function chart(g: Adventure) {
     '#473471',
     '#76815d',
   ];
-  const layers = ['', '', '', ''];
+  const paths = visibleRoads(m, s);
+  const layers = ['', '', '', '', ''];
   for (let y = 0; y < m.h; y++)
     for (let x = 0; x < m.w; x++) {
       let n = m.ground[y * m.w + x];
-      if (n !== 2 && !open(m, x, y, s)) n = 3;
+      if (n === 1 && paths !== m.roads && roadDistance(m, x, y, paths) >= 1.55) n = 0;
+      if ((m.room || m.boss) && solid(m, x, y)) n = 4;
+      else if (n !== 2 && !open(m, x, y, s)) n = 3;
       if (n) layers[n] += 'M' + x + ' ' + y + 'h1v1h-1z';
     }
   const target = g.target?.id;
@@ -106,7 +123,7 @@ function chart(g: Adventure) {
       .map((d, i) =>
         d
           ? '<path fill="' +
-            ['', '#d8ac75', m.region === 7 ? '#e6542a' : '#347da0', '#20212e88'][i] +
+            ['', '#d8ac75', m.region === 7 ? '#e6542a' : '#347da0', '#20212e88', '#000'][i] +
             '" d="' +
             d +
             '"/>'
@@ -538,6 +555,7 @@ export class Interface {
           '</p>' +
           (alternative ? button('swap', 'Take the other road first · ' + alternative.title) : '') +
           q.targets
+            .filter((id) => s.flags[id] || availableTargets(q, s.flags).includes(id))
             .map((id) => {
               const map = Object.values(world).find(
                 (a) => a.boss === id || a.sites.some((o) => o.id === id),

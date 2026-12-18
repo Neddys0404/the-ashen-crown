@@ -45,3 +45,45 @@ for (let i = 0; i < 16; i++) {
   assert.ok(png.width > 65 && png.width < 180, 'landmark bounds ' + i);
 }
 console.log('Checked prop transparency, 96 distinct character frames and 16 landmarks.');
+
+// Audit every transparent runtime image. Snow on the fir and ice formation
+// has real white highlights along its outer edge. The cabin roof must remain intact.
+let inspected = 0;
+for (const sheet of fs.readdirSync('public/assets', { withFileTypes: true })) {
+  if (!sheet.isDirectory() || sheet.name === 'tilesets') continue;
+  const matte = ['props', 'buildings', 'hero'].includes(sheet.name);
+  for (const file of fs.readdirSync('public/assets/' + sheet.name)) {
+    if (!file.endsWith('.png')) continue;
+    const path = sheet.name + '/' + file.slice(0, -4),
+      png = read(path);
+    const snow = path === 'landmarks/l10' || path === 'landmarks/l11';
+    let solid = 0;
+    for (let y = 0; y < png.height; y++)
+      for (let x = 0; x < png.width; x++) {
+        if (!alpha(png, x, y)) continue;
+        solid++;
+        if (
+          x &&
+          y &&
+          x + 1 < png.width &&
+          y + 1 < png.height &&
+          alpha(png, x - 1, y) &&
+          alpha(png, x + 1, y) &&
+          alpha(png, x, y - 1) &&
+          alpha(png, x, y + 1)
+        )
+          continue;
+        const at = 4 * (y * png.width + x),
+          [r, g, b] = png.data.subarray(at, at + 3);
+        const min = Math.min(r, g, b),
+          spread = Math.max(r, g, b) - min;
+        const fringe = matte ? min >= 148 && spread <= 54 : min > 200 && spread < 30;
+        assert.ok(!fringe || snow, path + ' has a white edge at ' + x + ',' + y);
+      }
+    assert.ok(solid > png.width * png.height * (matte ? 0.24 : 0.08), path + ' lost its silhouette');
+    inspected++;
+  }
+}
+assert.equal(inspected, 221);
+assert.equal(alpha(read('buildings/b10'), 72, 55), 255, 'snow roof must remain intact');
+console.log('Checked the edges of all ' + inspected + ' packed images.');

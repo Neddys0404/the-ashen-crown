@@ -37,7 +37,7 @@ Attune blue waystones with **E** to travel between discovered locations. Watch f
 
 Select [Local paths](screenshots/local-map.png) to see waterways, roads, walls and numbered destinations. Click a marker, its name in the list, or a stretch of terrain to walk there. Some secrets only appear when you are close. South of the Blackthorn ranger, look for a hidden entrance near the lower crossing. The winch inside opens the Rootwater shortcut after the Hart is freed.
 
-**Tab** opens the journal. Choose an objective to follow or switch between the main story and a local story. A blue circle over a resident marks a new commission. Each investigation ends with a choice that changes the reward and the epilogue. At four points in the campaign, the journal offers a second investigation to tackle first. You can change your mind until you complete the first objective. Both branches have to be finished before the stories rejoin.
+**Tab** opens the journal. Choose an objective to follow or switch between the main story and a local story. A blue circle over a resident marks a new commission. Talk to the resident to accept it. Tracking an offer only guides you to that person. Clues appear in order, and the local map updates as you discover them. Each investigation ends with a choice that changes the reward and the epilogue. At four points in the campaign, the journal offers a second investigation to tackle first. You can change your mind until you complete the first objective. Both branches have to be finished before the stories rejoin.
 
 ## World guide
 
@@ -70,7 +70,9 @@ npm run test:browser
 npm run preview
 ```
 
-The checked-in sprites are ready to play. The asset build packs the original sheets under `art/` into `public/assets/`. It checks the well, waystone and fence for leftover matte, checks all 96 new movement frames for duplicates, and verifies the 16 landscape sprites. The production build goes to `dist/`. The browser suite launches a local preview and Puppeteer Chromium, so the machine needs the usual Chrome runtime libraries. It plays through the campaign using the visible controls, takes several minutes, and refreshes the [screenshot gallery](screenshots/). Run `node scripts/playtest.cjs` for a shorter smoke test.
+The checked-in sprites are ready to play. The asset build packs the original sheets under `art/` into `public/assets/`. It checks sprite edges for leftover white backgrounds, checks all 96 movement frames for duplicates, and verifies the 16 landscape sprites. The production build goes to `dist/`. The browser suite launches a local preview and Puppeteer Chromium, so the machine needs the usual Chrome runtime libraries. It plays through the campaign using the visible controls, takes several minutes, and refreshes the [screenshot gallery](screenshots/). Run `node scripts/playtest.cjs` for a shorter smoke test.
+
+Run `node scripts/map-audit.cjs` to render every map, exit and terrace. The audit also compares the eight quest entrances before and after discovery. It writes images to `/tmp/ashen-map-audit` by default. Set `SHOTS` to choose a different directory.
 
 The Phaser scene drives a 640 × 360, nearest-neighbor canvas. `src/game/world.ts` defines map geometry, doors, paths and collision. `story.ts`, `chapters.ts`, `tales.ts` and `labyrinth.ts` contain the campaign, local stories and dungeon layouts. `adventure.ts` runs the simulation and `paint.ts`, `ui.ts` and `audio.ts` handle presentation. The original engine reports in this repository describe the earlier prototype.
 

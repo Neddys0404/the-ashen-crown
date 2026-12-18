@@ -131,3 +131,12 @@ export function fork(step: number, flags: Record<string, boolean>) {
   if ([story[a], story[b]].some((q) => q.targets.some((id) => flags[id]))) return;
   return story[flags['swap-' + a] ? a : b];
 }
+
+// Authored investigations unfold in dialogue order. The village interviews
+// remain free-form, but Henrik has to ask for help before Kael can harvest.
+const investigations = new Set(chapters.map((chapter) => chapter.scenes[0][1]));
+export function availableTargets(q: Quest | undefined, flags: Record<string, boolean>) {
+  if (!q) return [];
+  const remaining = q.targets.filter((id) => !flags[id] && (id !== 'crop' || flags.henrik));
+  return investigations.has(q.targets[0]) ? remaining.slice(0, 1) : remaining;
+}

@@ -20,7 +20,11 @@ require('./browser.cjs')(async ({ page, shot, press, click, wait, state, modal, 
   await click('open/load');
   await click('slot/1');
   await use('exit');
-  await walk('door-priest');
+  await press('m');
+  await click('open/local');
+  assert.equal(await page.$('[data-act="walk/door-priest"]'), null, 'altar stays hidden before its quest');
+  await press('Escape');
+  await walk('door-court');
   await shot('sunspire');
   await press('b');
   await shot('arts');
@@ -70,7 +74,7 @@ require('./browser.cjs')(async ({ page, shot, press, click, wait, state, modal, 
   await press('m');
   await click('open/local');
   const chart = await page.$eval('.chart', (el) => el.getBoundingClientRect().toJSON());
-  await page.mouse.click(chart.x + (chart.width * 15.5) / 88, chart.y + (chart.height * 31.5) / 62);
+  await page.mouse.click(chart.x + (chart.width * 12.5) / 88, chart.y + (chart.height * 36.5) / 62);
   await delay(180);
   await wait(() => document.querySelector('#hud').dataset.walking === 'false');
   await shot('trail');

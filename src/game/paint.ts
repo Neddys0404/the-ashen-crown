@@ -1,4 +1,6 @@
-import { coord, rand, water, river, bridge, dist, type Area, type Prop } from './world';
+import { interiorWalls } from './interiors';
+import { highGround, tunnel } from './terrain';
+import { visibleRoads, solid, rand, water, river, bridge, dist, type Area, type Prop } from './world';
 import type { Adventure } from './adventure';
 import type { Point } from '../systems/persistence/SaveSystem';
 const T = 24,
@@ -67,6 +69,7 @@ function masonry(c: C, x: number, y: number, w: number, h: number, wood: boolean
 export class Paint {
   back!: C;
   version = -1;
+  roadCount = -1;
   left = 0;
   top = 0;
   ripples: Point[] = [];
@@ -151,50 +154,6 @@ export class Paint {
         rect(c, x + Math.cos(a) * 26 - 1, y + Math.sin(a) * 26 - 1, 3, 3, accent);
       }
     }
-    if (!m.floor && m.id !== 'cistern') return;
-    const flora = ['p3', 'l3', '', 'p20', 'l7', '', 'l11', 't16', 'l14', 'p28'][i];
-    for (let y = 0; y < m.h; y++)
-      for (let x = 0; x < m.w; x++) {
-        if (!m.walls.has(coord(x, y)) && x && y && x < m.w - 1 && y < m.h - 1) continue;
-        const a = x * T,
-          b = y * T,
-          lip = !m.walls.has(coord(x, y + 1));
-        rect(c, a, b, T, T, '#0d0d1c');
-        if (lip) {
-          this.tile(c, 6, a, b);
-          rect(c, a, b, T, T, floor + '80');
-          rect(c, a, b + 20, T, 4, '#0a0c2288');
-          rect(c, a, b + 24, T, 7, '#08051c60');
-        }
-        const top = lip ? 8 : 24;
-        for (let j = 0; j < 26; j++) {
-          const px = a + r() * 22,
-            py = b + r() * top;
-          rect(c, px, py, 3 + r() * 4, 2, r() < 0.3 ? accent + '42' : floor);
-        }
-        if (lip) {
-          rect(c, a, b + 6, T, 2, accent + 'a0');
-          for (let j = 0; j < 7; j++) rect(c, a + r() * 22, b + 5, 2, r() * 10, accent + '72');
-        }
-        if (i === 3) {
-          // Tie the dynamos together with pipe runs along the foundry walls.
-          const pipe = b + (lip ? 1 : 9);
-          rect(c, a, pipe, T, 8, '#211824');
-          rect(c, a, pipe + 1, T, 5, '#9a532e');
-          rect(c, a, pipe + 2, T, 1, '#ffbc67');
-          rect(c, a + 1, pipe - 1, 4, 10, '#492f2c');
-          rect(c, a + 2, pipe - 1, 2, 8, '#d58c46');
-          if (x % 4 === 2 && !lip && y % 2 === 1) {
-            ring(c, a + 12, pipe + 3, 7, '#372434', 4);
-            ring(c, a + 12, pipe + 3, 7, '#c37e42', 2);
-            oval(c, a + 12, pipe + 3, 4, 4, '#f4d999');
-            rect(c, a + 12, pipe, 1, 4, '#61272c');
-          }
-        } else if (i === 9) {
-          if (lip && x % 4 === 2) this.object(c, flora, a + 12, b + 21, 37);
-        } else if (r() < 0.25) this.object(c, flora, a + 12, b + top + 5, 16 + ~~(r() * 24));
-        if (i === 7 || i === 8) glow(c, a + 8, b + top, 33, accent + '40');
-      }
   }
   private meadow(c: C, m: Area, r: () => number) {
     const i = m.region;
@@ -297,12 +256,6 @@ export class Paint {
           '#ba49fa',
           '#f9c251',
         ][i];
-        for (let x = 0; x < m.w; x++)
-          for (let y = 0; y < m.h; y++) {
-            if (x > 2 && x < m.w - 3 && y > 2 && y < m.h - 3 && r() > 0.13) continue;
-            this.tile(c, 6, x * T, y * T);
-            rect(c, x * T, y * T, T, T, tint + '38');
-          }
         for (let n = 0; n < 85; n++) {
           const x = r() * width,
             y = r() * height;
@@ -314,24 +267,33 @@ export class Paint {
         }
         if (m.boss) for (const rad of [62, 69, 78]) ring(c, 396, 180, rad, tint + 'ad', 2);
       }
-      for (let a = 0; a < m.w; a++)
-        for (let b = 0; b < m.h; b++)
-          if (a === 0 || b === 0 || b === m.h - 1 || a === m.w - 1) this.tile(c, 6, a * T, b * T);
-      for (let x = 0; x < width; x += 24) rect(c, x, 0, 24, 3, '#d1af83');
       if (m.room === 'cavern' || m.boss) this.vault(c, m, r);
       rect(c, 0, 0, width, height, '#150e2225');
+      interiorWalls(c, m, r);
+      if (m.boss || m.room === 'cavern') {
+        const decoration = ['p3', 'l3', '', 'p19', 'l7', '', 't14', 't16', 'l14', 'p28'][m.region];
+        for (let y = 0; y < m.h - 1; y++)
+          for (let x = 1; x < m.w - 1; x++) {
+            if (!solid(m, x, y) || solid(m, x, y + 1)) continue;
+            if (x % 4 === 1 && !m.props.some((p) => Math.abs(p.x - x) < 2 && p.y === y))
+              this.object(c, decoration, (x + 0.5) * T, (y + 1) * T + 4, y > 0 ? 31 : 20);
+          }
+      }
       return;
     }
     for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) this.tile(c, ~~(r() * 4), x * T, y * T);
     this.meadow(c, m, rand(786 + i));
     // Paint the verge and road in layers, following the same authored coordinates as the map.
+    const roads = visibleRoads(m, this.game.s);
     const patterns = [4, 5].map((n) => {
       const a = surface(24, 24);
       this.tile(a, n, 0, 0);
       return c.createPattern(a.canvas, 'repeat')!;
     });
     for (let pass = 0; pass < 2; pass++)
-      for (let line of m.roads) {
+      for (let line of roads) {
+        // Unlocking one approach must not shuffle the meadow or other roads.
+        const r = rand(317 + pass * 193 + m.roads.indexOf(line));
         const wide = line === m.roads[0] ? 23 : 14;
         for (let j = 1; j < line.length; j++) {
           const [ax, ay] = line[j - 1],
@@ -354,7 +316,8 @@ export class Paint {
           }
         }
       }
-    for (let line of m.roads)
+    for (let line of roads) {
+      const r = rand(761 + m.roads.indexOf(line));
       for (let j = 1; j < line.length; j++) {
         const [ax, ay] = line[j - 1],
           [bx, by] = line[j];
@@ -369,6 +332,7 @@ export class Paint {
           rect(c, x + 1, y - 1, w - 2, 1, '#fff5d3aa');
         }
       }
+    }
     // Signed distances give the channels, inside bends and pools a continuous bank.
     for (let y = 0; y < height; y += 2)
       for (let x = 0; x < width; x += 2) {
@@ -461,6 +425,7 @@ export class Paint {
         }
       } else rect(c, x, y, i === 5 ? 10 : 3, 1, '#ffffff35');
     }
+    highGround(c, m, (k, x, y, h) => this.object(c, k, x, y, h));
     if (m.id === 'fields') {
       // Cut four rounded beds into the meadow, leaving tufts along the margins.
       for (let row = 0; row < 4; row++) {
@@ -511,14 +476,16 @@ export class Paint {
       s = g.s,
       m = g.map,
       t = s.time;
-    if (g.mapVersion !== this.version) {
+    const roadCount = visibleRoads(m, s).length;
+    if (g.mapVersion !== this.version || roadCount !== this.roadCount) {
+      this.roadCount = roadCount;
       this.ground(m);
       this.version = g.mapVersion;
     }
     this.left = Math.round(m.w * T < W ? (m.w * T - W) / 2 : clamp((s.x + 0.5) * T - W / 2, 0, m.w * T - W));
     this.top = Math.round(m.h * T < H ? (m.h * T - H) / 2 : clamp((s.y + 0.5) * T - H / 2, 0, m.h * T - H));
     c.imageSmoothingEnabled = false;
-    rect(c, 0, 0, W, H, '#10101c');
+    rect(c, 0, 0, W, H, '#000');
     c.save();
     c.translate(-this.left, -this.top);
     c.drawImage(this.back.canvas, 0, 0);
@@ -568,6 +535,7 @@ export class Paint {
       walking?: boolean;
       left?: boolean;
       id?: string;
+      inset?: boolean;
       kind?: string;
       enemy?: (typeof g.enemies)[number];
     };
@@ -602,24 +570,38 @@ export class Paint {
         moving = (hero && g.moving) || (ally && g.allyMoving) || a.walking,
         tree = (k.startsWith('t') && k !== 'turnip') || k.startsWith('l'),
         house = k.startsWith('b') && k !== 'block';
-      if (k === 'wall' && (m.floor || m.id === 'cistern')) continue;
-      if (k === 'cliff') {
-        this.tile(c, 6, x - 12, y - h + 6, 24, h);
-        this.tile(c, 0, x - 12, y - h + 3, 24, 7);
-        for (let n = 0; n < 24; n += 3)
+      if (
+        a.id &&
+        a.id === target?.id &&
+        (!k || a.id === 'crop' || k === 'stairs' || k === 'sun' || k === 'moon')
+      )
+        this.diamond(c, x, y - 30 + Math.sin(4 * t) * 2);
+      if (k === 'stairs') {
+        const threshold = m.room && m.room !== 'cavern';
+        const py = threshold ? y + 6 : y - 16;
+        rect(c, x - 17, py - 3, 34, 27, '#15111f');
+        for (let j = 0; j < 5; j++) {
           rect(
             c,
-            x - 12 + n,
-            y - h + 8,
+            x - 14 + j,
+            py + 4 * j,
+            28 - 2 * j,
             3,
-            2 + Math.sin(x + n) * 2,
-            m.region === 6 ? '#d8efff' : m.region === 7 ? '#9c5640' : '#34433377',
+            ['#b39472', '#90725c', '#755847', '#58403d', '#362735'][j],
           );
-        rect(c, x - 12, y + 3, 24, 4, '#17172c5c');
-        continue;
-      }
-      if (k === 'wall' || k === 'stairs') {
-        this.tile(c, k === 'stairs' ? 7 : 6, x - 12, y - h + 6, 24, h);
+          rect(
+            c,
+            x - 14 + j,
+            py + 4 * j,
+            28 - 2 * j,
+            1,
+            ['#ffdfa8', '#ceb491', '#ae8d6c', '#775b50', '#54413e'][j],
+          );
+        }
+        for (const dx of [-17, 13]) {
+          rect(c, x + dx, py - 3, 4, 23, '#735342');
+          rect(c, x + dx, py - 3, 4, 2, '#ffcd80');
+        }
         continue;
       }
       if (a.kind === 'winch') {
@@ -672,7 +654,14 @@ export class Paint {
       }
       if (a.enemy && !m.region && (!s.flags.listen || s.flags.road1)) continue;
       if (!k || a.id === 'crop' || (a.id === 'frost' && s.flags['open-' + m.id])) continue;
-      if (!a.flat)
+      if (a.inset) {
+        tunnel(c, x, y, a.id === 'copper-door' && !s.flags.sluiceOpen, m.region);
+        if (a.id === 'root-door') this.object(c, 'l2', x - 54, y, 68);
+        if (m.region === 6) this.object(c, 'l11', x + 48, y + 2, 42);
+        if (m.region === 3) this.object(c, 'p18', x - 49, y, 40);
+        if (m.region === 9) for (const side of [-1, 1]) this.object(c, 'p28', x + side * 51, y - 8, 54);
+      }
+      if (!a.flat && !a.inset)
         oval(
           c,
           x + 2,
@@ -700,7 +689,7 @@ export class Paint {
         if (e.boss) ring(c, X(e.aim), Y(e.aim), 46, '#ff7553', 2);
       }
       const hidden =
-        (tree || house) && s.y < a.y && s.y > a.y - h / T && Math.abs(s.x - a.x) < (h / T) * 0.53;
+        !a.inset && (tree || house) && s.y < a.y && s.y > a.y - h / T && Math.abs(s.x - a.x) < (h / T) * 0.53;
       const skin = k === 'c23' ? 12 : Number(k.slice(1));
       const resident =
         k.startsWith('c') &&
@@ -725,7 +714,7 @@ export class Paint {
           ? g.roll * 29
           : hero && g.attack
             ? Math.sin(g.attack * 13) * 0.18
-            : tree
+            : tree && !a.inset
               ? Math.sin(t * 1.5 + x) * 0.012
               : moving
                 ? Math.sin(t * 16) * 0.055
@@ -816,7 +805,7 @@ export class Paint {
     }
     const vignette = c.createRadialGradient(320, 180, 120, 320, 180, 380);
     vignette.addColorStop(0, 'transparent');
-    vignette.addColorStop(1, '#100e2544');
+    vignette.addColorStop(1, m.room || m.boss ? '#00000055' : '#100e2544');
     c.fillStyle = vignette;
     c.fillRect(0, 0, W, H);
     if (g.flash) rect(c, 0, 0, W, H, '#ed3e3e33');

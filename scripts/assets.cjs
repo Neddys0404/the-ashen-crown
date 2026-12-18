@@ -14,16 +14,55 @@ function pack(name, prefix, xs, ys, height, threshold) {
         y0 = ys[j - 1],
         y1 = ys[j];
       const pixel = (x, y) => (y * src.width + x) * 4;
-      const visible = (x, y) => {
-        const at = pixel(x, y);
-        if (src.data[at + 3] < threshold) return false;
-        if (name !== 'props' || ![6, 9, 26].includes(index)) return true;
-        const [red, green, blue] = src.data.subarray(at, at + 3);
-        const white = Math.min(red, green, blue);
-        // The props were painted on a warm white matte. Remove the enclosed
-        // pockets under the roof and between fence rails as well as the rim.
-        return white <= 174 || Math.max(red, green, blue) - white >= 29;
+      // Flood only from the transparent gutters. Pale highlights inside the
+      // outline (snow, paper, glass, hair) must survive removal of the matte.
+      const width = x1 - x0,
+        heightInSheet = y1 - y0;
+      const mask = new Uint8Array(width * heightInSheet);
+      const snowRoof = name === 'buildings' && index === 10;
+      const matte = ['props', 'hero', 'buildings'].includes(name);
+      const pending = [];
+      const cut = (n) => {
+        if (!mask[n]) return;
+        mask[n] = 0;
+        pending.push(n);
       };
+      for (let y = y0; y < y1; y++)
+        for (let x = x0; x < x1; x++) {
+          const n = (y - y0) * width + x - x0,
+            at = pixel(x, y);
+          if (src.data[at + 3] < threshold) continue;
+          const r = src.data[at],
+            g = src.data[at + 1],
+            b = src.data[at + 2];
+          const lo = Math.min(r, g, b),
+            spread = Math.max(r, g, b) - lo;
+          const pale = matte && lo > 148 && spread < 53 && !(snowRoof && b > r + 6);
+          // Trapped pockets between spokes, roof supports, rails and tool handles.
+          if (name === 'props' && [6, 9, 15, 20, 24, 26].includes(index) && lo > 172 && spread < 34) continue;
+          mask[n] = pale ? 2 : 1;
+        }
+      const adjacent = (n, fn) => {
+        if (n % width) fn(n - 1);
+        if (n % width < width - 1) fn(n + 1);
+        if (n >= width) fn(n - width);
+        if (n + width < mask.length) fn(n + width);
+      };
+      if (matte) {
+        for (let n = 0; n < mask.length; n++)
+          if (mask[n] === 2) {
+            if (!(n % width) || n % width === width - 1 || n < width || n >= mask.length - width) cut(n);
+            else
+              adjacent(n, (k) => {
+                if (!mask[k]) cut(n);
+              });
+          }
+        while (pending.length)
+          adjacent(pending.pop(), (k) => {
+            if (mask[k] === 2) cut(k);
+          });
+      }
+      const visible = (x, y) => x >= x0 && x < x1 && y >= y0 && y < y1 && mask[(y - y0) * width + x - x0];
       // Ignore scattered matte noise at the edges.
       let l = x1,
         r = x0,
@@ -54,6 +93,34 @@ function pack(name, prefix, xs, ys, height, threshold) {
             }
           if (n >= 7) sprite.data.set([...rgb.map((s) => Math.round(s / n)), 255], (y * w + x) * 4);
         }
+      // Resampling can expose isolated light pixels that were behind a
+      // subpixel outline in the source. Trim them on the final pixel grid.
+      if (matte) {
+        const data = sprite.data;
+        const visit = (n, fn) => {
+          if (n % w) fn(n - 1);
+          if (n % w < w - 1) fn(n + 1);
+          if (n >= w) fn(n - w);
+          if (n + w < w * h) fn(n + w);
+        };
+        const trim = (n) => {
+          const j = 4 * n;
+          if (!data[j + 3]) return;
+          const low = Math.min(data[j], data[j + 1], data[j + 2]);
+          if (low < 148 || Math.max(data[j], data[j + 1], data[j + 2]) - low > 54) return;
+          if (snowRoof && data[j + 2] > data[j] + 5) {
+            data.set([99, 132, 193], j);
+            return;
+          }
+          data[j + 3] = 0;
+          pending.push(n);
+        };
+        for (let n = 0; n < w * h; n++) {
+          if (!data[4 * n + 3]) visit(n, trim);
+          else if (!(n % w) || n % w === w - 1 || n < w || n >= w * (h - 1)) trim(n);
+        }
+        while (pending.length) visit(pending.pop(), trim);
+      }
       fs.writeFileSync('public/assets/' + name + '/' + prefix + index++ + '.png', PNG.sync.write(sprite));
     }
   }
