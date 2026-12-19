@@ -11,6 +11,7 @@ export class GameScene extends Phaser.Scene {
     super('GameScene');
   }
   preload() {
+    this.load.image('clouds', '/assets/clouds.png');
     for (const [dir, key, count] of [
       ['buildings', 'b', 12],
       ['flora', 't', 20],
@@ -18,6 +19,8 @@ export class GameScene extends Phaser.Scene {
       ['props', 'p', 30],
       ['cast', 'c', 30],
       ['hero', 'h', 16],
+      ['stride', 'vdiag', 16],
+      ['diagonal', 'attack', 20],
       ['dagger', 'k', 9],
       ['strike', 'u', 12],
       ['motion', 'd', 15],
@@ -41,7 +44,7 @@ export class GameScene extends Phaser.Scene {
     this.renderer2d = new Paint(this.play, (k) => this.textures.get(k).getSourceImage() as HTMLImageElement);
     this.ui = new Interface(this.play, this.renderer2d);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (this.play.panel) return;
+      if (this.play.panel || this.ui.keys.has('l') || this.play.attack || this.play.roll) return;
       const s = this.play.s,
         r = this.renderer2d;
       this.play.facing = Math.atan2(p.y + r.top - (s.y + 0.5) * 24, p.x + r.left - (s.x + 0.5) * 24);

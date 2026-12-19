@@ -1,7 +1,7 @@
 import { weaponPath } from './skills';
 import { interiorWalls } from './interiors';
-import { highGround, tunnel } from './terrain';
-import { visibleRoads, solid, rand, water, river, bridge, dist, type Area, type Prop } from './world';
+import { highGround, tunnel, islandRim, clouds, footpaths, headwater } from './terrain';
+import { visibleRoads, solid, rand, coast, water, river, bridge, dist, type Area, type Prop } from './world';
 import type { Adventure } from './adventure';
 import type { Point } from '../systems/persistence/SaveSystem';
 const T = 24,
@@ -293,38 +293,13 @@ export class Paint {
       this.tile(a, n, 0, 0);
       return c.createPattern(a.canvas, 'repeat')!;
     });
-    for (let pass = 0; pass < 2; pass++)
-      for (let line of roads) {
-        // Unlocking one approach must not shuffle the meadow or other roads.
-        const r = rand(317 + pass * 193 + m.roads.indexOf(line));
-        const wide = line === m.roads[0] ? 23 : 14;
-        for (let j = 1; j < line.length; j++) {
-          const [ax, ay] = line[j - 1],
-            [bx, by] = line[j];
-          for (let t = 0; t <= 1; t += 0.022) {
-            const x = (ax + (bx - ax) * t + 0.5) * T,
-              y = (ay + (by - ay) * t + 0.5) * T;
-            const rad = wide + (pass ? 0 : 4) + r() * 3;
-            c.fillStyle = pass ? patterns[0] : '#563b3529';
-            c.beginPath();
-            c.arc(~~x, ~~y, rad, 0, pi * 2);
-            c.fill();
-            if (pass && r() < 0.46) {
-              const a = r() * pi * 2,
-                dx = x + Math.cos(a) * (rad + r() * 6),
-                dy = y + Math.sin(a) * (rad + r() * 6);
-              rect(c, dx, dy, 4, 2, '#613b3244');
-              rect(c, dx, dy - 1, 3, 1, '#ffe2a1a1');
-            }
-          }
-        }
-      }
+    footpaths(c, m, roads, patterns[0]);
     for (let line of roads) {
       const r = rand(761 + m.roads.indexOf(line));
       for (let j = 1; j < line.length; j++) {
         const [ax, ay] = line[j - 1],
           [bx, by] = line[j];
-        for (let n = 0; n < Math.hypot(ax - bx, ay - by) * 3; n++) {
+        for (let n = r(); n < Math.hypot(ax - bx, ay - by) * 1.8; n++) {
           const t = r(),
             x = (ax + (bx - ax) * t + 0.5) * T + r() * 24 - 12,
             y = (ay + (by - ay) * t + 0.5) * T + r() * 20 - 10,
@@ -473,6 +448,8 @@ export class Paint {
         }
       }
     }
+    islandRim(c, m);
+    this.ripples = this.ripples.filter((p) => coast(m, p.x / T - 0.5, p.y / T - 0.5) > 0.4);
   }
   draw(c: C) {
     const g = this.game,
@@ -490,6 +467,16 @@ export class Paint {
     c.imageSmoothingEnabled = false;
     rect(c, 0, 0, W, H, '#000');
     c.save();
+    if (m.coast) {
+      clouds(
+        c,
+        this.image('clouds'),
+        -160 - this.left * 0.24 + Math.round(Math.sin(t * 0.04) * 52),
+        -108 - this.top * 0.24,
+        1350,
+        1000,
+      );
+    }
     c.translate(-this.left, -this.top);
     c.drawImage(this.back.canvas, 0, 0);
     const X = (p: Point) => Math.round((p.x + 0.5) * T),
@@ -510,18 +497,7 @@ export class Paint {
         m.region === 7 ? '#ffcb4e' : '#dbfffaaf',
       );
     }
-    if ([0, 1, 2, 4, 6, 7, 8].includes(m.region) && m.water.length) {
-      const lava = m.region === 7,
-        ice = m.region === 6;
-      const y = (m.region === 4 ? 10 : 6) * T,
-        x = (river(m, y / T) + 0.5) * T;
-      this.object(c, lava ? 'l13' : ice ? 'l11' : 'l2', x, y + 17, 114);
-      for (let j = -14; j <= 14; j += 2) {
-        rect(c, x + j, y - 32 + ((t * 62 + j * j) % 34), 2, 8, lava ? '#ffbe5cbd' : '#e1ffffb0');
-        oval(c, x + j, y + 6 + Math.sin(j + t * 5) * 2, 4, 3, lava ? '#ffae3aa3' : '#eaffffbb');
-      }
-      glow(c, x, y + 5, 52, lava ? '#ff43006e' : '#96f8ff52');
-    }
+    if (m.water.length && this.top < 300) headwater(c, m, t);
     for (const p of m.hazards ?? []) {
       if (s.flags['clear-' + m.floor]) continue;
       const color = m.region === 6 || m.region === 4 ? '#67eaff' : '#ff7535';
@@ -659,7 +635,6 @@ export class Paint {
       if (!k || a.id === 'crop' || (a.id === 'frost' && s.flags['open-' + m.id])) continue;
       if (a.inset) {
         tunnel(c, x, y, a.id === 'copper-door' && !s.flags.sluiceOpen, m.region);
-        if (a.id === 'root-door') this.object(c, 'l2', x - 54, y, 68);
         if (m.region === 6) this.object(c, 'l11', x + 48, y + 2, 42);
         if (m.region === 3) this.object(c, 'p18', x - 49, y, 40);
         if (m.region === 9) for (const side of [-1, 1]) this.object(c, 'p28', x + side * 51, y - 8, 54);
@@ -705,7 +680,32 @@ export class Paint {
           (((skin - 1) % 4) * 4 + (moving ? Math.floor(t * (ally ? 10 : 7)) % 4 : 1))
         : k;
       const breath = resident && !moving && Math.sin(t * 2.7 + a.x) > 0.55 ? 1 : 0;
-      if (hero && (g.roll || g.attack)) {
+      const heading = g.attack ? g.swingFacing : g.facing;
+      if (hero && Math.round(heading / (pi / 4)) % 2 !== 0) {
+        const rear = Math.sin(heading) < 0,
+          flip = Math.cos(heading) < 0;
+        if (g.attack) {
+          const weapon = ['Swordsman', 'Rogue', 'Paladin', 'Ranger', 'Mage'].indexOf(weaponPath(s));
+          const progress = 1 - g.attack / g.swingDuration;
+          const strike = progress > 0.22 && progress < 0.8;
+          const index = 4 * weapon + Number(rear) * 2 + Number(strike);
+          const dx = (strike ? [5, 3, 6, 4, 5][weapon] : 1) * (flip ? -1 : 1);
+          this.object(c, 'attack' + index, x + dx, y + (strike && !rear ? 2 : 0), 35, flip);
+        } else if (g.roll) {
+          const frame = g.roll > 0.18 ? 0 : g.roll > 0.115 ? 1 : g.roll > 0.045 ? 2 : 3;
+          this.object(
+            c,
+            'vdiag' + (8 + Number(rear) * 4 + frame),
+            x,
+            y - [0, 4, 2, 0][frame],
+            [28, 29, 31, 32][frame],
+            flip,
+          );
+        } else {
+          const frame = moving ? Math.floor(t * 10) % 4 : 0;
+          this.object(c, 'vdiag' + (Number(rear) * 4 + frame), x, y - (frame % 2) * 2, 35, flip);
+        }
+      } else if (hero && (g.roll || g.attack)) {
         const facing = g.roll ? g.facing : g.swingFacing;
         const side = Math.abs(Math.sin(facing)) < 0.707;
         const dir = side ? 0 : Math.sin(facing) > 0 ? 1 : 2;
@@ -806,7 +806,8 @@ export class Paint {
         y = Y(f) - 9,
         p = 1 - f.life / f.duration,
         r = f.r * T;
-      const color = f.kind === 'fire' ? '#ff9350' : f.kind === 'shadow' ? '#d99cff' : '#fff8cf';
+      const color =
+        f.kind === 'fire' ? '#ff9350' : f.kind === 'shadow' || f.kind === 'shield' ? '#d99cff' : '#fff8cf';
       ring(c, x, y, p * r, color, 2);
       for (let i = 0; i < 12; i++)
         rect(c, x + Math.cos(i * 1.57 + i) * p * r, y + Math.sin(i * 2.57) * p * r, 3, 3, color);
@@ -829,7 +830,11 @@ export class Paint {
       oval(c, X(b), Y(b) - 6, 2, 2, '#fffad2');
     }
     if (g.slow) ring(c, X(s), Y(s), 16, '#aae5ff', 2);
-    if (g.guard || g.block) ring(c, X(s), Y(s) - 10, 22, '#82f4fb', 2);
+    if (g.guard || g.block) {
+      glow(c, X(s), Y(s) - 10, 24, '#b776ff80');
+      ring(c, X(s), Y(s) - 10, 22, '#9345f0', 3);
+      ring(c, X(s), Y(s) - 10, 21, '#e1b9ff', 1);
+    }
     c.restore();
     if (!m.room && !m.boss) {
       const night = (1 - Math.cos(t / 52)) * 0.14;

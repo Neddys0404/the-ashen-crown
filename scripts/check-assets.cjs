@@ -84,11 +84,13 @@ for (const sheet of fs.readdirSync('public/assets', { withFileTypes: true })) {
     inspected++;
   }
 }
-assert.equal(inspected, 300);
+assert.equal(inspected, 356);
 assert.equal(alpha(read('buildings/b10'), 72, 55), 255, 'snow roof must remain intact');
 console.log('Checked the edges of all ' + inspected + ' packed images.');
 const actionFrames = new Set();
 for (const [folder, prefix, count] of [
+  ['stride', 'vdiag', 16],
+  ['diagonal', 'attack', 20],
   ['strike', 'u', 12],
   ['hammer', 'f', 9],
   ['dagger', 'k', 9],
@@ -100,6 +102,6 @@ for (const [folder, prefix, count] of [
     actionFrames.add(frame.data.toString('base64'));
   }
 }
-assert.equal(actionFrames.size, 45, 'Each combat pose must be distinct');
+assert.equal(actionFrames.size, 81, 'Each combat pose must be distinct');
 assert.notDeepEqual(read('opened/o0').data, read('props/p8').data);
-console.log('Checked all 45 action poses and the separate opened chest.');
+console.log('Checked all 81 movement and action poses and the separate opened chest.');

@@ -6,11 +6,11 @@ Captured in Chromium at 1280 × 720, with terrain details shown at the native 64
 
 ## Combat, crafting and maps
 
-[Skills](skills.png) · [Weapon patterns](forge.png) · [Opened chest](open-chest.png) · [Sword strike](strike-1.png) · [Dash](dash-2.png) · [World routes](atlas.png) · [Map bought from a merchant](charted.png)
+[Class choice](class-choice.png) · [Skills](skills.png) · [Equipment](equipment.png) · [Armor patterns](armor.png) · [Guard](guard.png) · [Diagonal strike](diagonal.png) · [Weapon patterns](forge.png) · [Opened chest](open-chest.png) · [Sword strike](strike-1.png) · [Dash](dash-2.png) · [World routes](atlas.png) · [Map bought from a merchant](charted.png)
 
 ## Terrain and discovery
 
-[Reedbank before the lantern](mill-before.png) · [Cistern revealed](mill-after.png) · [Cliff stairs](terrace.png) · [District road](district-road.png) · [Temple entrance](temple-approach.png) · [Buried Grove walls](buried-grove.png)
+[Skybridge](skybridge.png) · [Copperleaf waterfall](copperleaf-falls.png) · [Royal Tax Hall](tax-road.png) · [The Copper Cup](inn-road.png) · [Reedbank before the lantern](mill-before.png) · [Cistern revealed](mill-after.png) · [Cliff stairs](terrace.png) · [District road](district-road.png) · [Temple entrance](temple-approach.png) · [Buried Grove walls](buried-grove.png)
 
 ## Outlying areas
 
@@ -45,7 +45,7 @@ Captured in Chromium at 1280 × 720, with terrain details shown at the native 64
 
 ## Menus
 
-[World map](atlas.png) · [Waystones](travel.png) · [Inventory](equipment.png) · [Spiral](arts.png) · [Journal](journal.png) · [Trading](merchant.png) · [Controls](controls.png) · [Pause](pause.png) · [Settings](settings.png) · [Save slots](slots.png)
+[World map](atlas.png) · [Waystones](travel.png) · [Inventory](inventory.png) · [Spiral](arts.png) · [Journal](journal.png) · [Trading](merchant.png) · [Controls](controls.png) · [Pause](pause.png) · [Settings](settings.png) · [Save slots](slots.png)
 
 ## Epilogues
 

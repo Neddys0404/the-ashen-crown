@@ -252,7 +252,11 @@ small,
   width: 65cqw;
   height: 30cqw;
   position: relative;
-  background: radial-gradient(ellipse, #41423066 0%, #20293688 55%, transparent 72%);
+  background:
+    linear-gradient(#10162780, #211c3177),
+    url(/assets/clouds.png) center/cover;
+  border: 1px solid #84715a;
+  box-shadow: inset 0 0 3cqw #121524;
 }
 .mapgrid svg {
   position: absolute;
@@ -268,30 +272,53 @@ small,
   width: 13cqw;
 }
 .panel .mapgrid button {
+  position: relative;
   width: 100%;
-  padding: 0.25cqw;
+  padding: 0;
   min-width: 0;
   margin: 0;
-  font-size: 1.05cqw;
-  background: #1b1925;
-  line-height: 1.2;
-  border-color: #7b6652;
+  font-size: 1.12cqw;
+  font-weight: bold;
+  background: none;
+  border: 0;
+  line-height: 1.25;
+  color: #e2dbc9;
+}
+.mapgrid button canvas {
+  inset: 1.25cqw auto auto 50%;
+  transform: translateX(-50%);
+  width: 7.1cqw !important;
+  height: 3.4cqw !important;
+  filter: drop-shadow(0 0.3cqw 0.24cqw #161328bb);
 }
 .mapgrid img {
+  position: relative;
   display: block;
-  height: 3.25cqw;
-  margin: auto;
+  height: 3.4cqw;
+  margin: 0 auto 0.78cqw;
+  filter: drop-shadow(0 0.13cqw 0.12cqw #1b1927);
 }
-.mapgrid button:disabled img {
-  filter: saturate(0.42);
+.mapgrid button span {
+  position: relative;
+  padding: 0.14cqw 0.46cqw;
+  background: #171627eb;
+  border: 1px solid #a89065;
+  box-shadow: 0 0.12cqw 0.3cqw #0b081a80;
 }
-.mapgrid .seen button {
-  color: #fcdfae;
-}
-.mapgrid .here button {
-  border-color: #ffd690;
+.mapgrid .here span,
+.panel .mapgrid button:enabled:hover span {
   color: #ffda88;
+  border-color: #ffd690;
   background: #3b2a27;
+}
+.mapgrid .here canvas {
+  filter: drop-shadow(0 0 0.3cqw #ffed7c);
+}
+.mapgrid button:disabled canvas {
+  filter: saturate(0.55);
+}
+.mapgrid svg {
+  filter: drop-shadow(0 1px 1px #161323);
 }
 #overlay:is(.atlas, .travel) .panel {
   padding: 1.3cqw 2.2cqw;
@@ -850,4 +877,97 @@ kbd {
   top: auto;
   bottom: 100%;
   transform: rotate(180deg);
+}
+.professions,
+.armortree,
+.wardrobe,
+.wardrobe > div {
+  display: grid;
+  gap: 0.7cqw;
+}
+.professions {
+  grid-template-columns: repeat(5, 1fr);
+  width: 72cqw;
+  margin: 1.5cqw 0;
+}
+.professions img {
+  height: 7cqw;
+  max-width: 100%;
+  display: block;
+  object-fit: contain;
+  margin: 0.7cqw auto;
+}
+.wardrobe {
+  grid-template-columns: 3fr 2fr;
+  width: 65cqw;
+  text-align: left;
+  margin: 1cqw 0;
+  align-items: start;
+}
+.wardrobe > div {
+  grid-template-columns: 1fr 1fr;
+}
+.wardrobe > div button:first-child {
+  grid-column: span 2;
+}
+.wardrobe section {
+  background: #151522;
+  border: 1px solid #77604d;
+  padding: 1cqw;
+  max-height: 29cqw;
+  overflow: auto;
+}
+.wardrobe section button {
+  margin: 0.45cqw auto;
+}
+.wardrobe h3 {
+  text-align: center;
+  margin-bottom: 0.6cqw;
+}
+#overlay.equipment .panel {
+  max-width: 76cqw;
+}
+.armortree {
+  grid-template-columns: repeat(3, 1fr);
+  margin: 1cqw 0;
+  gap: 0.5cqw 1.5cqw;
+}
+.panel :is(.wardrobe, .professions, .armortree) button {
+  min-width: 0;
+  padding: 0.6cqw;
+  font-weight: bold;
+}
+.panel :is(.wardrobe > div, .professions, .armortree) button {
+  margin: 0;
+  position: relative;
+}
+.panel :is(.wardrobe > div, .professions) button:disabled {
+  background: #493336;
+  color: #ffe2a6;
+  border-color: #efbe6d;
+}
+.panel :is(.wardrobe, .armortree) button {
+  text-align: left;
+  line-height: 1.1;
+}
+.panel :is(.wardrobe, .armortree) small {
+  font-size: 1.04cqw;
+  line-height: 1.1;
+  margin: 0.2cqw 0;
+}
+.armortree button:not(:nth-child(3n)):after {
+  content: '→';
+  color: #edc285;
+  position: absolute;
+  left: 100%;
+  top: 36%;
+  width: 1.5cqw;
+  text-align: center;
+}
+.armortree button:enabled {
+  background: #193738;
+  border-color: #8ee5be;
+}
+.armortree button:disabled small {
+  color: #b9a79e;
 }

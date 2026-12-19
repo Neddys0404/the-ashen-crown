@@ -1,6 +1,7 @@
 import { level, type Run } from '../systems/persistence/SaveSystem';
-import { paths, type Path, recipes } from '../data/items/forge';
+import { type Path, recipes, armorRecipes, armorSlots, requiredPath } from '../data/items/forge';
 
+import { items } from '../data/items/items';
 // Each discipline forks after the first lesson. Its mastery needs both arms.
 export const lessons: Record<Path, [string, string][]> = {
   Swordsman: [
@@ -34,27 +35,81 @@ export const lessons: Record<Path, [string, string][]> = {
     ['Conduit', 'Spiral casts cost 30% less shadow'],
   ],
 };
+
+// The second and third ranks build shared fundamentals. The last rank
+// changes the signature technique of the chosen discipline.
+const advanced: Record<Path, [string, string][]> = {
+  Swordsman: [
+    ['Long edge', 'Reach +0.45'],
+    ['Crosscut', 'Wider swing arc'],
+    ['Pommel', 'Heavy strike stuns foes'],
+    ['Crescent', 'Heavy damage ×1.5'],
+  ],
+  Ranger: [
+    ['Tailwind', 'Arrow speed +25%'],
+    ['Broadhead', 'Arrow damage +10'],
+    ['Draw', 'Shots take 20% less time'],
+    ['Volley', 'Five arrows on heavy shots'],
+  ],
+  Rogue: [
+    ['Slipstream', 'Dash costs 5 less'],
+    ['Fade', 'Dash protection +0.2s'],
+    ['Backstab', 'Ambush lasts 2s'],
+    ['Nightfall', 'Triple ambush damage'],
+  ],
+  Paladin: [
+    ['Bastion', 'Block costs 2 less'],
+    ['Grace', 'Heal 8 more per kill'],
+    ['Judgment', 'Hammer damage +12'],
+    ['Sanctuary', 'Block restores 5 HP'],
+  ],
+  Mage: [
+    ['Ley line', 'Staff bolt speed +50%'],
+    ['Wildfire', 'Spell damage +18'],
+    ['Attunement', 'Shadow recovery +6/s'],
+    ['Twin stars', 'Fire paired staff bolts'],
+  ],
+};
+for (const path of Object.keys(lessons) as Path[]) {
+  lessons[path].push(
+    ['Endurance', 'Maximum HP +15'],
+    ['Second wind', 'Stamina recovery +5/s'],
+    ['Stride', 'Sprint speed +1'],
+    ['Discipline', 'Weapon damage +5'],
+    ['Fortitude', 'Take 1 less damage'],
+    ['Deep breath', 'Heavy attack costs 3 less'],
+    ['Feint', 'Light attack costs 1 less'],
+    ['Tempo', 'Attacks take 10% less time'],
+    ...advanced[path],
+  );
+}
+export const trained = (s: Run, n: number) => !!s.path && s.skills.includes(s.path + '-' + n);
 export function points(s: Run) {
-  return Math.min(paths.length * 4, level(s)) - s.skills.length;
+  return Math.max(0, Math.min(16, level(s)) - s.skills.length);
 }
 export function canLearn(s: Run, id: string) {
-  const [path, tier] = id.split('-');
+  const n = Number(id.split('-')[1]);
   if (
-    !paths.some((p) => p === path) ||
-    !['0', '1', '2', '3'].includes(tier) ||
-    id !== path + '-' + tier ||
-    points(s) <= 0 ||
+    !s.path ||
+    !Number.isInteger(n) ||
+    !lessons[s.path][n] ||
+    id !== s.path + '-' + n ||
+    !points(s) ||
     s.skills.includes(id)
   )
     return false;
-  return (tier === '0' ? [] : tier === '3' ? [1, 2] : [0]).every((i) => s.skills.includes(path + '-' + i));
+  const base = n - (n % 4);
+  const prior = n === 0 ? [] : n % 4 === 0 ? [n - 1] : n % 4 === 3 ? [base + 1, base + 2] : [base];
+  return prior.every((k) => trained(s, k));
 }
-export const weaponPath = (s: Run): Path =>
-  recipes[s.weapon]?.path ?? (s.weapon === 'rusted_knife' ? 'Rogue' : 'Swordsman');
+export const weaponPath = (s: Run): Path => requiredPath(s.weapon) ?? 'Rogue';
+export const defense = (s: Run) =>
+  armorSlots.reduce((sum, k) => sum + (items[s[k]]?.effects?.defense || 0), 0);
 export function canCraft(s: Run, id: string) {
-  const r = recipes[id];
+  const r = recipes[id] ?? armorRecipes[id];
   return (
     !!r &&
+    s.path === r.path &&
     !s.bag[id] &&
     s.gold >= r.price &&
     (s.bag.iron || 0) >= r.iron &&

@@ -15,6 +15,7 @@ export type Site = Point & {
   to?: string;
   inset?: boolean;
   approach?: XY[];
+  deck?: Deck;
   kind?: string;
   text?: string;
 };
@@ -31,11 +32,13 @@ export type Area = {
   roads: XY[][];
   water: XY[];
   bridges: number[];
+  decks: Deck[];
   ponds: number[][];
   walls: Set<number>;
   structure: Set<number>;
   terraces: { x: number; y: number; w: number; stair: number }[];
   ground: Uint8Array;
+  coast?: Float32Array;
   room?: string;
   boss?: string;
   floor?: string;
@@ -66,7 +69,7 @@ export const titles = [
   'Underdark',
   'Sunspire Palace',
 ];
-// Coordinates on the atlas, also used to orient signposts on the walkable maps.
+// Coordinates on the atlas, also used to orient skybridges on the walkable maps.
 export const grid: XY[] = [
   [50, 50],
   [87, 47],
@@ -131,6 +134,7 @@ function area(id: string, name: string, region: number, w = 64, h = 42): Area {
     roads: [],
     water: [],
     bridges: [],
+    decks: [],
     ponds: [],
     walls: new Set(),
     structure: new Set(),
@@ -185,7 +189,7 @@ function chest(m: Area, x: number, y: number) {
   site(m, m.id + '-cache', 'Treasure', x, y, 'p8', 24, 'loot');
 }
 function link(m: Area, to: string, x: number, y: number, label: string, id = 'to-' + to) {
-  site(m, id, label, x, y, 'p7', 32, 'portal', '', to);
+  site(m, id, label, x, y, '', 0, 'portal', '', to);
 }
 function room(
   m: Area,
@@ -384,7 +388,7 @@ const designs: Design[] = [
       [54, 7],
       [52, 35],
     ],
-    cache: [8, 6],
+    cache: [23, 8],
     stone: [13, 21],
     skins: [5, 6, 7],
   },
@@ -603,34 +607,25 @@ regions.forEach((id, i) => {
   m.water = d.river.length ? [...d.river, [last + (i % 2 ? 6 : -4), 49], [last + 2, 61]] : [];
   m.bridges = d.river.length ? [...d.cross, 49] : [];
   m.ponds = [...d.pond, [71, 30 + (i % 4) * 2, 5 + (i % 3), 4], [45 + (i % 4) * 3, 54, 4, 2.5]];
+  // The outer circuit meets the town road on both sides of the island.
+  const town = d.road.filter(([x, y]) => x > 3 && y > 3);
+  if (town[0][0] > town.at(-1)![0]) town.reverse();
   m.roads = [
-    d.road,
+    town,
     [
-      [9, 18],
+      town[0],
       [8, 33],
-      [14, 47],
+      [14, 46],
       [d.river.length ? river(m, 49) : 30, 49],
       [44, 47],
       [61, 51],
       [75, 46],
-      [81, 32],
-      [77, 21],
+      [80, 32],
+      [76, 21],
       [70, 12],
-      [57, 15],
+      town.at(-1)!,
     ],
-    [
-      [17, 48],
-      [12, 54],
-      [8, 44],
-      [8, 34],
-    ],
-    [
-      [44, 47],
-      [49, 40],
-      [60, 37],
-      [62, 25],
-      [60, 19],
-    ],
+    [[44, 47], [49, 40], [60, 37], town.at(-1)!],
     [
       [60, 37],
       [64, 42],
@@ -641,7 +636,7 @@ regions.forEach((id, i) => {
   site(m, 'stone' + i, 'Waystone', ...d.stone, 'p9', 36, 'stone');
   chest(m, ...d.cache);
 });
-// A physical return sign exists on both banks of every connection.
+// Every island crossing has a return bridge.
 for (const [a, b] of roads)
   for (const [i, j] of [
     [a, b],
@@ -716,7 +711,7 @@ for (const [x, y, k, size] of [
   [11, 16, 0, 22],
   [16, 16, 27, 27],
   [17, 16, 1, 20],
-  [20, 15, 25, 26],
+  [15, 16, 25, 23],
   [26, 15, 27, 28],
   [20, 21, 1, 20],
   [13, 23, 0, 26],
@@ -728,7 +723,7 @@ for (const [x, y, k, size] of [
   [49, 16, 28, 35],
 ])
   prop(f, 'p' + k, x, y, size);
-for (let x = 0; x < 3; x++) prop(f, 'p26', 17 + x, 15, 18, 1);
+for (let x = 0; x < 2; x++) prop(f, 'p26', 17 + x, 15, 18, 1);
 npc(f, 'henrik', 'Farmer Henrik', 15, 20, 2, 'The small ones are for seed. Remember that.');
 npc(f, 'maria', 'Elder Maria', 24, 19, 3, 'We will plant again, even if we have to share a single field.');
 npc(f, 'tomas', 'Young Tomas', 25, 25, 4, 'I keep counting the horses.');
@@ -743,25 +738,23 @@ site(f, 'well', 'Look into the well', 21, 27, 'p6', 45, 'read');
 npc(f, 'edda', 'Grandmother Edda', 15, 30, 5, 'Your shadow belongs to you alone.');
 site(f, 'window', 'Loose shutter', 41, 13, 'p27', 26, 'read');
 site(f, 'listen', 'Listen at the window', 41, 12, '', 0, 'read');
+// Keep the west lane clear of the shop and bring its spur to the doorstep.
+f.roads[1].splice(1, 0, [6, 23], [6, 28]);
 f.roads.push(
   [
-    [13, 16],
-    [13, 18],
-    [11, 21],
-    [10, 27],
+    [6, 28],
+    [10, 28],
     [15, 30],
-    [21, 27],
+    [21, 28],
     [25, 25],
-    [25, 19],
-    [23, 15],
+    [26, 20],
   ],
   [
-    [45, 15],
-    [45, 20],
-    [41, 26],
-    [34, 33],
+    [25, 26],
     [28, 33],
-    [21, 27],
+    [34, 33],
+    [41, 26],
+    [45, 20],
   ],
 );
 for (let x = 14; x <= 19; x++) for (let y = 23; y <= 26; y++) prop(f, 'turnip', x, y, 18, 0, 1, true);
@@ -781,7 +774,7 @@ room(
   'There is a second crossing south of here. Follow the white mushrooms.',
 );
 npc(woods, 'ranger', 'Ranger Orin', 14, 19, 23, 'The Hart was our guardian once.');
-npc(autumn, 'deserter', 'Iven', 48, 24, 7, 'I kept my sister’s mask. It reminds me what silence costs.');
+npc(autumn, 'deserter', 'Iven', 49, 24, 7, 'I kept my sister’s mask. It reminds me what silence costs.');
 site(autumn, 'names', 'Shrine of names', 25, 16, 'p23', 54, 'read');
 room(
   autumn,
@@ -1161,7 +1154,7 @@ export function water(m: Area, x: number, y: number) {
   return gap;
 }
 export function bridge(m: Area, x: number, y: number) {
-  return m.bridges.some((b) => Math.abs(y - b) < 1.45 && Math.abs(x - river(m, b)) < 3.8);
+  return m.bridges.some((b) => Math.abs(y - b) < 0.86 && Math.abs(x - river(m, b)) < 3.8);
 }
 export function roadDistance(m: Area, x: number, y: number, roads = m.roads) {
   let best = 100;
@@ -1172,15 +1165,15 @@ export function roadDistance(m: Area, x: number, y: number, roads = m.roads) {
         dx = c - a,
         dy = d - b;
       const u = Math.max(0, Math.min(1, ((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy || 1)));
-      best = Math.min(best, Math.hypot(a + dx * u - x, b + dy * u - y));
+      best = Math.min(best, (a + dx * u - x) ** 2 + (b + dy * u - y) ** 2);
     }
-  return best;
+  return Math.sqrt(best);
 }
 // A concealed loop connects the old smugglers' road to the copper chapel.
 const passage = area('passage', 'Rootwater Passage', 1, 31, 17);
 passage.room = 'cavern';
 passage.entry = [3, 14];
-mouth(woods, 'root-door', 'Roots behind the falls', 12, 36, 'passage', 'l1', true);
+mouth(woods, 'root-door', 'The Rootwater hollow', 12, 36, 'passage', 'l1', true);
 mouth(autumn, 'copper-door', 'Copperleaf sluice', 8, 17, 'passage', 'b5', true);
 site(passage, 'exit', 'Back to Blackthorn', 3, 15, 'stairs', 32, 'portal', '', 'woods');
 site(passage, 'sluice', 'Sluice to Copperleaf', 27, 3, 'stairs', 32, 'portal', '', 'autumn');
@@ -1226,30 +1219,26 @@ districts.forEach(([id, name, top, bottom, first, last], i) => {
   m.entry = [3, 25];
   m.roads = [
     [
-      [6, 25],
+      [8, 25],
       [9, first],
       [top, first],
       [50, first],
-      [57, 24],
+      [i % 2 ? 57 : 59, 24],
       [52, last],
       [bottom, last],
       [13, last],
-      [6, 25],
+      [8, 25],
     ],
     [
-      [13, last],
-      [16, 26],
+      [9, first],
+      [12, 9],
       [17, 19],
-      [12, 8],
+      [16, 26],
+      [13, last],
     ],
     [
       [50, first],
-      [50, 11],
-      [54, 6],
-    ],
-    [
-      [52, last],
-      [55, 43],
+      [55, 7],
     ],
   ];
   link(parent, id, 85, 45, name, 'path-' + id);
@@ -1259,7 +1248,7 @@ districts.forEach(([id, name, top, bottom, first, last], i) => {
   for (let n = 0; n < 5; n++) {
     const x = [12, 55, 14, 46, 20][n],
       y = [7, 15, 39, 42, 24][n];
-    if (water(m, x, y) < 2) continue;
+    if (water(m, x, y) < 2 || roadDistance(m, x, y) < 1.7) continue;
     prop(m, ['p10', 'p11', 'p23', 'p28', 'p25'][n], x, y, n === 2 ? 49 : 35, 1);
     for (let j = 0; j < 4; j++)
       prop(m, 'l' + terrain[i], x + decor() * 4 - 2, y + decor() * 2, 14 + ~~(decor() * 13));
@@ -1389,18 +1378,138 @@ const mobs = [
   'Crown knight',
 ];
 const enemies = [12, 13, 15, 16, 17, 18, 19, 20, 21, 22];
+// A deck starts at tile 1 of the chosen edge and runs six tiles inland.
+// Collision, interaction and drawing all use the same bounds.
+export type Deck = { x: number; y: number; dx: number; dy: number };
+export function deckPosition(d: Deck, x: number, y: number) {
+  const along = Math.abs(d.dx) === 1 ? (x - d.x) * d.dx : (y - d.y) * d.dy;
+  const side = Math.abs(d.dx) === 1 ? y - d.y - along * d.dy : x - d.x - along * d.dx;
+  return { along, side };
+}
+export function onDeck(d: Deck, x: number, y: number, margin = 0) {
+  const { along, side } = deckPosition(d, x, y);
+  return along >= -0.5 - margin && along < 5.5 + margin && Math.abs(side) <= 1.01 + margin;
+}
+function railing(m: Area, x: number, y: number) {
+  for (const y0 of m.bridges)
+    if (Math.abs(y - y0) >= 0.86 && Math.abs(y - y0) < 2.05 && Math.abs(x - river(m, y0)) < 3.95) return true;
+  for (const d of m.decks) {
+    const { along, side } = deckPosition(d, x, y);
+    if (along < 5.5 && along >= -0.5 && Math.abs(side) > 1.01 && Math.abs(side) < 2.4) return true;
+  }
+  return false;
+}
+// Stair treads at the upper landing belong to the raised floor.
+export function elevation(m: Area, p: Point) {
+  const x = Math.round(p.x),
+    y = Math.round(p.y);
+  return m.terraces.find((t) => x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + 5);
+}
+export function cliffFace(m: Area, p: Point) {
+  const x = Math.round(p.x),
+    y = Math.round(p.y);
+  return m.terraces.some(
+    (t) =>
+      x >= t.x &&
+      x < t.x + t.w &&
+      y >= t.y &&
+      y < t.y + 6 &&
+      (x === t.x || x === t.x + t.w - 1 || y === t.y || y >= t.y + 4),
+  );
+}
+export function nearBridge(m: Area, x: number, y: number, margin = 0) {
+  return (
+    m.bridges.some((b) => Math.abs(y - b) < 1.6 + margin && Math.abs(x - river(m, b)) < 4 + margin) ||
+    m.sites.some((o) => o.deck && onDeck(o.deck, x, y, margin))
+  );
+}
+function island(m: Area) {
+  const { w, h } = m;
+  const shore = (m.coast = new Float32Array(w * h));
+  const fixed = m.sites.filter((o) => o.kind !== 'portal');
+  const phase = m.region * 2.37 + w;
+  // A rounded core with irregular headlands. Keep the authored settlements,
+  // cliff mouths and river crossings attached to the mainland.
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const u = (x - (w - 1) / 2) / (w / 2 - 5),
+        v = (y - (h - 1) / 2) / (h / 2 - 5);
+      let gap =
+        (1 - Math.pow(Math.abs(u) ** 3.3 + Math.abs(v) ** 3.3, 1 / 3.3)) * (h / 2 - 5) +
+        1.12 * Math.sin(0.37 * x + 0.26 * y + phase) +
+        0.7 * Math.sin(0.69 * y - 0.44 * x) +
+        0.28 * Math.cos(1.3 * x + 0.8 * y);
+      if (gap < 5) {
+        for (const o of fixed)
+          gap = Math.max(gap, (o.inset ? 6 : o.kind === 'door' ? 5 : 2.7) - Math.hypot(x - o.x, y - o.y));
+        for (const b of m.bridges)
+          gap = Math.max(gap, 4 - Math.hypot(Math.max(0, Math.abs(x - river(m, b)) - 4), y - b));
+      }
+      shore[y * w + x] = Math.min(gap, x - 2.3, y - 2.3, w - 3.3 - x, h - 3.3 - y);
+    }
+  for (const o of m.sites.filter((o) => o.kind === 'portal')) {
+    const horizontal = Math.min(o.x, w - 1 - o.x) <= Math.min(o.y, h - 1 - o.y);
+    const [a, b] = grid[m.region],
+      [u, v] = grid[world[o.to!].region];
+    const slope = (gap: number) => (Math.abs(gap) > 9 ? -0.5 * Math.sign(gap) : 0);
+    const dx = horizontal ? (o.x < w / 2 ? 1 : -1) : slope(u - a),
+      dy = horizontal ? slope(v - b) : o.y < h / 2 ? 1 : -1;
+    const old = pos(m.entry);
+    const candidates: Deck[] = [];
+    for (let n = 8; n < (horizontal ? h : w) - 8; n++) {
+      const d = { x: horizontal ? (dx > 0 ? 1 : w - 2) : n, y: horizontal ? n : dy > 0 ? 1 : h - 2, dx, dy };
+      if (m.sites.some((p) => p !== o && (p.kind !== 'portal' || p.deck) && onDeck(d, p.x, p.y, 3))) continue;
+      if (m.props.some((p) => onDeck(d, p.x, p.y, 1))) continue;
+      let safe = true;
+      for (let k = 0; k <= 7; k++) {
+        const x = Math.round(d.x + dx * k),
+          y = Math.round(d.y + dy * k);
+        if (water(m, x, y) < 2 || nearBridge(m, x, y, 2) || m.walls.has(coord(x, y))) safe = false;
+      }
+      if (safe && coast(m, d.x + dx * 7, d.y + dy * 7) > 0) candidates.push(d);
+    }
+    const d = candidates.sort((a, b) => dist(o, a) - dist(o, b))[0];
+    if (!d) throw Error('No landing for ' + m.id + ' ' + o.id);
+    const entry = dist(o, old) === 0;
+    o.deck = d;
+    m.decks.push(d);
+    o.x = d.x + dx * 2;
+    o.y = d.y + dy * 2;
+    if (entry) m.entry = [o.x, o.y];
+    for (let k = -1; k < 9; k++)
+      for (let j = -4; j <= 4; j++) {
+        const i =
+          (Math.round(d.y + k * dy) + (horizontal ? j : 0)) * w +
+          Math.round(d.x + k * dx) +
+          (horizontal ? 0 : j);
+        const t = Math.max(0, 1 - Math.max(0, Math.abs(j) - 1) / 3);
+        shore[i] += t * (k - 3.7 - shore[i]);
+      }
+  }
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const deck = m.sites.some((o) => o.deck && onDeck(o.deck, x, y));
+      if (!deck && shore[y * w + x] < 0.18) wall(m, x, y);
+    }
+}
+// Blend adjacent signed heights for pixel-scale contours between walkable tiles.
+export function coast(m: Area, x: number, y: number) {
+  if (!m.coast) return 100;
+  x = Math.max(0, Math.min(m.w - 1.001, x));
+  y = Math.max(0, Math.min(m.h - 1.001, y));
+  const a = Math.floor(x),
+    b = Math.floor(y),
+    i = b * m.w + a,
+    t = x - a;
+  const row = (j: number) => m.coast![j] * (1 - t) + m.coast![j + 1] * t;
+  return row(i) * (1 - y + b) + row(i + m.w) * (y - b);
+}
+
 // Preserve the authored bends on open ground. Around rock, ponds and
 // buildings, simplify the same collision-safe paths used by click-to-walk.
 function trail(m: Area, start: Point, end: Point): XY[] {
   const line: XY[] = [[start.x, start.y]];
-  const clear = (a: Point, b: Point) => {
-    const count = Math.ceil(dist(a, b) * 3);
-    for (let j = 1; j < count; j++) {
-      const t = j / count;
-      if (!open(m, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return false;
-    }
-    return true;
-  };
+  const clear = (a: Point, b: Point) => clearRun(m, [a.x, a.y], [b.x, b.y]);
   if (!clear(start, end)) {
     const path = route(m, start, end);
     let k = 0;
@@ -1413,10 +1522,66 @@ function trail(m: Area, start: Point, end: Point): XY[] {
   } else line.push([end.x, end.y]);
   return line;
 }
+// Round the corners and meander on long runs only where there is room.
+function clearRun(m: Area, a: XY, b: XY) {
+  const n = Math.max(1, Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) * 10));
+  // Reserve a little clearance on either side of the centerline so the
+  // painted lane cannot cut across the corner of a wall or a bridge post.
+  for (let i = 0; i <= n; i++) {
+    const x = a[0] + ((b[0] - a[0]) * i) / n,
+      y = a[1] + ((b[1] - a[1]) * i) / n;
+    if (
+      !open(m, x - 0.08, y - 0.08) ||
+      !open(m, x + 0.08, y - 0.08) ||
+      !open(m, x - 0.08, y + 0.08) ||
+      !open(m, x + 0.08, y + 0.08)
+    )
+      return false;
+  }
+  return true;
+}
+function curve(m: Area, line: XY[]) {
+  const bends: XY[] = [line[0]];
+  const legal = ([x, y]: XY) => open(m, x, y) && !nearBridge(m, x, y, 0.5) && water(m, x, y) > 0.6;
+  for (let i = 1; i < line.length; i++) {
+    const [x, y] = line[i - 1],
+      [a, b] = line[i],
+      len = Math.hypot(a - x, b - y);
+    if (len < 0.01) continue;
+    const offset = Math.sin(x * 0.61 + y * 0.84 + m.region) * Math.min(1.6, len * 0.12);
+    if (len > 5) {
+      const mid: XY = [(x + a) / 2 - ((b - y) / len) * offset, (y + b) / 2 + ((a - x) / len) * offset];
+      if (legal(mid) && clearRun(m, [x, y], mid) && clearRun(m, mid, [a, b])) bends.push(mid);
+    }
+    bends.push(line[i]);
+  }
+  const out: XY[] = [bends[0]];
+  for (let i = 1; i < bends.length - 1; i++) {
+    const [x, y] = bends[i];
+    const toward = ([a, b]: XY): XY => {
+      const f = Math.min(0.47, 3 / Math.hypot(x - a, y - b));
+      return [x + (a - x) * f, y + (b - y) * f];
+    };
+    const [ax, ay] = toward(bends[i - 1]),
+      [bx, by] = toward(bends[i + 1]);
+    const arc: XY[] = [];
+    for (let j = 0; j <= 5; j++) {
+      const t = j / 5,
+        u = 1 - t;
+      arc.push([u * u * ax + 2 * t * u * x + t * t * bx, u * u * ay + 2 * t * u * y + t * t * by]);
+    }
+    if (arc.every((p, j) => open(m, ...p) && (!j || clearRun(m, arc[j - 1], p)))) out.push(...arc);
+    else out.push([x, y]);
+  }
+  if (bends.length > 1) out.push(bends.at(-1)!);
+  line.splice(0, line.length, ...out);
+}
 function landscape(m: Area) {
   const i = m.region,
     d = designs[i],
     random = rand(77 + i);
+  island(m);
+  m.props = m.props.filter((p) => coast(m, p.x, p.y) > 0.4 && !nearBridge(m, p.x, p.y, 0.5));
   // Mark river collision first so approach paths can use actual crossings.
   for (let y = 0; y < m.h; y++)
     for (let x = 0; x < m.w; x++) if (water(m, x, y) < 0.05 && !bridge(m, x, y)) wall(m, x, y);
@@ -1426,52 +1591,93 @@ function landscape(m: Area) {
     for (let n = 1; n < points.length; n++) road.push(...trail(m, points[n - 1], points[n]).slice(1));
     return road;
   });
-  const anchors = m.roads
-    .flat()
-    .map(([x, y]) => ({ x: Math.round(x), y: Math.round(y) }))
-    .filter((p) => open(m, p.x, p.y));
-  for (const o of m.sites) {
-    if (!o.to && o.kind !== 'stone') continue;
-    if (o.kind === 'secret') continue;
-    const dest = o.kind === 'door' ? { x: o.x, y: o.y + 1 } : o;
-    const start = anchors.reduce((a, b) => (dist(a, dest) < dist(b, dest) ? a : b));
-    const line = trail(m, start, dest);
-    if (o.kind === 'door') line.push([o.x, o.y]);
-    if (o.kind === 'portal') {
-      const edges: XY[] = [
-        [0, o.y],
-        [m.w - 1, o.y],
-        [o.x, 0],
-        [o.x, m.h - 1],
-      ];
-      const edge = edges.reduce((a, b) => (dist(pos(a), o) < dist(pos(b), o) ? a : b));
-      // Carry the path through the sign and out of the playfield.
-      m.roads.push([[o.x, o.y], edge]);
+  const anchors: Point[] = [];
+  function anchor(line: XY[]) {
+    for (let n = 1; n < line.length; n++) {
+      const a = pos(line[n - 1]),
+        b = pos(line[n]),
+        count = Math.ceil(dist(a, b));
+      for (let j = 0; j <= count; j++) {
+        const x = Math.round(a.x + ((b.x - a.x) * j) / count),
+          y = Math.round(a.y + ((b.y - a.y) * j) / count);
+        if (open(m, x, y) && !nearBridge(m, x, y) && water(m, x, y) > 0.75) anchors.push({ x, y });
+      }
     }
+  }
+  for (const line of m.roads) anchor(line);
+  const closest = (p: Point) => anchors.reduce((a, b) => (dist(a, p) < dist(b, p) ? a : b));
+  // Link both banks of every ford to the established lanes.
+  for (const y of m.bridges) {
+    const x = Math.round(river(m, y));
+    const banks = [-4, 4].map((dx) => nearest(m, { x: x + dx, y }));
+    const line: XY[] = [
+      ...trail(m, closest(banks[0]), banks[0]),
+      [x, y],
+      ...trail(m, banks[1], closest(banks[1])),
+    ];
+    m.roads.push(line);
+    anchor(line);
+  }
+  for (const o of m.sites) {
+    if ((!o.to && o.kind !== 'stone') || o.kind === 'secret') continue;
+    const d = o.deck;
+    const dest = d
+      ? { x: d.x + 6 * d.dx, y: d.y + 6 * d.dy }
+      : o.kind === 'door'
+        ? { x: o.x, y: o.y + 1 }
+        : o;
+    let line = trail(m, closest(dest), dest);
+    // Join the inn and the tax hall to the south side of the high street.
+    // The two northbound lanes pass beside their walls.
+    if (m.id === 'fields') {
+      if (o.id === 'door-hall')
+        line = [
+          [45, 21],
+          [45, 16],
+        ];
+      if (o.id === 'door-inn')
+        line = [
+          [23, 20],
+          [23, 16],
+        ];
+      if (o.to === 'works')
+        line = [
+          [39, 18],
+          [38, 14],
+          [39, 10],
+          [43, 8],
+          [dest.x, dest.y],
+        ];
+      if (o.to === 'jungle')
+        line = [
+          [18, 19],
+          [20, 17],
+          [20, 13],
+          [20, 10],
+          [dest.x, dest.y],
+        ];
+    }
+    if (o.kind === 'door' || d) line.push([o.x, o.y]);
     if (line.length > 1) {
       if (o.inset) o.approach = line;
       m.roads.push(line);
     }
   }
-  for (let b of m.bridges)
-    if (!m.roads.some((line) => line.some((p) => Math.abs(p[1] - b) < 2 && Math.abs(p[0] - river(m, b)) < 5)))
-      m.roads.push([
-        [river(m, b) - 8, b + 2],
-        [river(m, b), b],
-        [river(m, b) + 7, b - 2],
-      ]);
+  for (const line of m.roads) curve(m, line);
+  m.props = m.props.filter((p) => p.wide || p.flat || roadDistance(m, p.x, p.y) > 0.95);
+
   for (let y = 0; y < m.h; y++)
     for (let x = 0; x < m.w; x++) {
       const wet = water(m, x, y) < 0.05 && !bridge(m, x, y);
 
-      m.ground[y * m.w + x] = wet ? 2 : roadDistance(m, x, y) < 1.55 ? 1 : 0;
+      m.ground[y * m.w + x] = wet ? 2 : nearBridge(m, x, y) || roadDistance(m, x, y) < 1.55 ? 1 : 0;
     }
   // A terrace has an upper walkable shelf, a rim on three sides and a
   // two-tile staircase cut into its exposed southern rock face.
   const shelf = rand(257 + i * 31 + m.w);
   const occupied = new Set<number>();
-  for (let n = 0; n < 500 && m.terraces.length < (m.w > 70 ? 5 : 3); n++) {
-    const w = 8 + Math.floor(shelf() * 6),
+  for (let n = 0; n < 2300 && m.terraces.length < (m.w > 70 ? 5 : 3); n++) {
+    const w = 7 + Math.floor(shelf() * (n < 450 ? 6 : 2)),
       x = 2 + Math.floor(shelf() * (m.w - w - 4)),
       y = 2 + Math.floor(shelf() * (m.h - 10));
     if (m.sites.some((o) => o.x >= x - 3 && o.x <= x + w + 2 && o.y >= y - 3 && o.y <= y + 9)) continue;
@@ -1480,6 +1686,8 @@ function landscape(m: Area) {
       for (let b = y - 1; b <= y + 6; b++)
         if (
           m.ground[b * m.w + a] ||
+          coast(m, a, b) < 0.2 ||
+          nearBridge(m, a, b, 1) ||
           m.walls.has(coord(a, b)) ||
           occupied.has(coord(a, b)) ||
           (m.id === 'fields' && a >= 11 && a <= 21 && b >= 21 && b <= 28)
@@ -1512,6 +1720,9 @@ function landscape(m: Area) {
     y >= 0 &&
     x < m.w &&
     y < m.h &&
+    coast(m, x, y) > 0.65 &&
+    water(m, x, y) > 1 &&
+    !nearBridge(m, x, y, 0.6) &&
     !occupied.has(coord(x, y)) &&
     !m.ground[y * m.w + x] &&
     !m.walls.has(coord(x, y)) &&
@@ -1523,7 +1734,13 @@ function landscape(m: Area) {
     ) &&
     !(i === 0 && x >= 12 && x <= 20 && y >= 21 && y <= 28);
   function tree(x: number, y: number) {
-    if (!free(x, y) || m.terraces.some((t) => x >= t.x - 1 && x <= t.x + t.w && y >= t.y + 6 && y < t.y + 10))
+    if (
+      !free(x, y) ||
+      nearBridge(m, x, y, 2.2) ||
+      nearBridge(m, x, y - 2, 2.1) ||
+      water(m, x, y) < 1.15 ||
+      m.terraces.some((t) => x >= t.x - 1 && x <= t.x + t.w && y >= t.y + 6 && y < t.y + 10)
+    )
       return;
     const k = d.skins[Math.floor(random() * d.skins.length)];
     prop(
@@ -1555,6 +1772,23 @@ function landscape(m: Area) {
       prop(m, art, x, y, Math.round(12 + random() * 15), [3, 10, 27, 25].includes(k) ? 1 : 0);
     }
   }
+  // Exclude pockets enclosed by foliage, cliffs or water from spawning
+  // and from old save coordinates after the terrain changes.
+  const reached = new Set<number>([coord(...m.entry)]),
+    queue = [pos(m.entry)];
+  for (const { x, y } of queue)
+    for (const [a, b] of [
+      [x - 1, y],
+      [x + 1, y],
+      [x, y - 1],
+      [x, y + 1],
+    ]) {
+      if (reached.has(coord(a, b)) || !open(m, a, b)) continue;
+      reached.add(coord(a, b));
+      queue.push({ x: a, y: b });
+    }
+  for (let y = 1; y < m.h - 1; y++)
+    for (let x = 1; x < m.w - 1; x++) if (!reached.has(coord(x, y)) && open(m, x, y)) wall(m, x, y);
   if (i && regions.includes(m.id))
     for (const [n, [x, y]] of [
       [15, 45],
@@ -1586,6 +1820,10 @@ function landscape(m: Area) {
   }
 }
 export function open(m: Area, x: number, y: number, s?: Run) {
+  if (m.coast) {
+    if (x < 0.5 || x >= m.w - 1.5 || y < 0.5 || y >= m.h - 1.5 || railing(m, x, y)) return false;
+    if (m.decks.some((d) => onDeck(d, x, y))) return true;
+  }
   x = Math.round(x);
   y = Math.round(y);
   if (x < 1 || y < 1 || x >= m.w - 1 || y >= m.h - 1 || m.walls.has(coord(x, y))) return false;

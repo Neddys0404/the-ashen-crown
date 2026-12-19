@@ -380,3 +380,26 @@ it('keeps undiscovered locations off the map and out of routing until revealed',
   g.advance('chalk');
   expect(sites(world.cistern, load(0)!).some((o) => o.id === 'mother')).toBe(true);
 });
+
+it('crosses from any part of a skybridge and arrives on the return deck', () => {
+  const g = run();
+  Object.assign(g.s.flags, { listen: true, deserter: true, coil: true, shade: true, road1: true });
+  let diagonal = 0;
+  for (const m of Object.values(world))
+    for (const o of m.sites) {
+      const d = o.deck;
+      if (!d) continue;
+      if (d.dx && d.dy) diagonal++;
+      for (const k of [0, 2.5, 5.4]) {
+        g.s.map = m.id;
+        g.s.x = d.x + k * d.dx;
+        g.s.y = d.y + k * d.dy;
+        g.show('');
+        expect(g.nearby?.id).toBe(o.id);
+        g.interact();
+        expect(g.s.map).toBe(o.to);
+        expect(g.nearby?.to).toBe(m.id);
+      }
+    }
+  expect(diagonal).toBeGreaterThan(0);
+});

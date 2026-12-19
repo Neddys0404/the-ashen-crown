@@ -12,6 +12,7 @@ export interface Item {
     | 'key'
     | 'accessory'
     | 'headgear'
+    | 'gloves'
     | 'boots'
     | 'cloak';
   value: number;
@@ -31,6 +32,7 @@ export interface Item {
 export interface Equipment {
   weapon?: Item;
   headgear?: Item;
+  gloves?: Item;
   chestArmor?: Item;
   boots?: Item;
   cloak?: Item;

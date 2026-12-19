@@ -1,7 +1,8 @@
 import type { Adventure } from './adventure';
+import { clouds } from './terrain';
 import { Paint } from './paint';
 import type { Run } from '../systems/persistence/SaveSystem';
-import { world, visibleRoads, regions, sites, dist, nextRoad, type Area, type Site } from './world';
+import { world, visibleRoads, sites, dist, nextRoad, type Area, type Site } from './world';
 
 export function known(s: Run, id: string) {
   return (
@@ -21,7 +22,8 @@ export function landmarks(g: Adventure, m: Area) {
     })
     .map((o) => {
       if (o.kind === 'loot' && s.flags[o.id]) return { ...o, name: 'Empty chest' };
-      if (o.to && regions.includes(o.to) && !known(s, o.to)) return { ...o, name: 'Uncharted road' };
+      if (o.to && o.deck)
+        return { ...o, name: known(s, o.to) ? 'Bridge · ' + o.name : 'Uncharted skybridge' };
       return o;
     });
 }
@@ -88,6 +90,7 @@ export function paintChart(canvas: HTMLCanvasElement, renderer: Paint, m: Area) 
   canvas.width = m.w * 18;
   canvas.height = m.h * 18;
   c.scale(0.75, 0.75);
+  if (m.coast) clouds(c, renderer.image('clouds'), 0, 0, m.w * 24, m.h * 24);
   c.drawImage(painter.back.canvas, 0, 0);
   for (const o of [
     ...m.props,

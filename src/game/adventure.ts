@@ -1,5 +1,15 @@
-import { charts, recipes, drops } from '../data/items/forge';
-import { canCraft, canLearn, weaponPath } from './skills';
+import {
+  charts,
+  recipes,
+  drops,
+  armorRecipes,
+  slots,
+  starter,
+  compatible,
+  paths,
+  type Path,
+} from '../data/items/forge';
+import { canCraft, canLearn, weaponPath, defense, trained } from './skills';
 import { tales, taleKey, choiceKey, progress, questions } from './tales';
 import { floors } from './labyrinth';
 import { fresh, level, maxHP, save, tier, type Run, type Point } from '../systems/persistence/SaveSystem';
@@ -15,6 +25,9 @@ import {
   accessible,
   nextRoad,
   nearest,
+  onDeck,
+  elevation,
+  cliffFace,
   pos,
   water,
   type Site,
@@ -55,6 +68,8 @@ export type Shot = Point & {
   damage: number;
   enemy: boolean;
   arrow?: boolean;
+  origin: ReturnType<typeof elevation>;
+  overCliffs: boolean;
 };
 export type Panel =
   | 'title'
@@ -67,6 +82,7 @@ export type Panel =
   | 'dead'
   | 'skills'
   | 'forge'
+  | 'equipment'
   | 'bag'
   | 'journal'
   | 'atlas'
@@ -108,7 +124,10 @@ export class Adventure {
   }
   selected = '';
   get nearby() {
-    const near = this.objects.filter((o) => dist(o, this.s) < 1.76);
+    const all = this.objects;
+    const bridge = all.find((o) => o.deck && onDeck(o.deck, this.s.x, this.s.y));
+    if (bridge) return bridge;
+    const near = all.filter((o) => !o.deck && dist(o, this.s) < 1.76);
     return (
       near.find((o) => o.id === this.selected) ?? near.sort((a, b) => dist(a, this.s) - dist(b, this.s))[0]
     );
@@ -146,6 +165,18 @@ export class Adventure {
   flash = 0;
   mapVersion = 0;
   changed = () => {};
+  choose(path: Path) {
+    const s = this.s;
+    if (s.path || !paths.includes(path)) return;
+    s.path = path;
+    s.bag[starter(path)] = 1;
+    if (!compatible(path, s.weapon) || s.weapon === 'rusted_knife') s.weapon = starter(path);
+    this.checkpoint();
+    this.changed();
+  }
+  get ranged() {
+    return this.s.path === 'Mage' || this.s.path === 'Ranger';
+  }
   learn(id: string) {
     const s = this.s;
     if (!canLearn(s, id)) return;
@@ -158,26 +189,45 @@ export class Adventure {
   }
   craft(id: string) {
     const s = this.s,
-      r = recipes[id];
+      r = recipes[id] ?? armorRecipes[id];
     if (this.panel !== 'forge' || this.nearby?.kind !== 'forge' || !canCraft(s, id)) return;
     s.gold -= r.price;
     s.bag.iron -= r.iron;
     if (r.material) s.bag[r.material]--;
     s.bag[id] = 1;
-    s.weapon = id;
+    s[armorRecipes[id]?.slot ?? 'weapon'] = id;
     this.score.play('win');
     this.checkpoint();
     this.changed();
   }
+  direction(keys: Set<string>) {
+    const x =
+        Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft')),
+      y = Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup'));
+    return { x, y };
+  }
+  action(key: string, keys: Set<string>) {
+    if (this.attack || this.roll || this.panel || this.block || keys.has('l')) return;
+    const { x, y } = this.direction(keys);
+    if (x || y) this.facing = Math.atan2(y, x);
+    if (key === ' ') this.dash();
+    else this.swing(key === 'k');
+  }
   dash() {
     const s = this.s,
-      cost = s.weapon === 'forge_shade' ? 0 : s.skills.includes('Rogue-0') ? 12 : 20;
-    if (this.roll || s.stamina < cost) return;
+      cost =
+        s.weapon === 'forge_shade'
+          ? 0
+          : s.skills.includes('Rogue-12')
+            ? 7
+            : s.skills.includes('Rogue-0')
+              ? 12
+              : 20;
+    if (this.attack || this.roll || s.stamina < cost) return;
     s.stamina -= cost;
     this.roll = 0.22;
-    this.immune = s.skills.includes('Rogue-2') ? 0.62 : 0.32;
-    this.ambush = 0.95;
-    this.attack = 0;
+    this.immune = s.skills.includes('Rogue-13') ? 0.82 : s.skills.includes('Rogue-2') ? 0.62 : 0.32;
+    this.ambush = s.skills.includes('Rogue-14') ? 2 : 0.95;
     this.path = [];
     this.score.play('sword');
   }
@@ -479,7 +529,7 @@ export class Adventure {
     if (target.id === 'block') {
       const north = this.map.boss === 'cinder';
       this.walk({ x: target.x - Number(!north), y: target.y + Number(north) });
-    } else this.walk(target, target.kind === 'battle' ? 1.3 : 1);
+    } else this.walk(target, target.deck ? 0 : target.kind === 'battle' ? 1.3 : 1);
   }
   walk(p: Point, r = 0) {
     this.path = route(this.map, this.s, p, this.s, r);
@@ -682,13 +732,12 @@ export class Adventure {
     const s = this.s,
       i = items[id];
     if (!s.bag[id] || !i) return;
-    if (i.type === 'weapon') {
-      s.weapon = id;
-      this.attack = 0;
-    } else if (i.type === 'armor') s.armor = s.armor === id ? '' : id;
-    else if (i.type === 'accessory') s.accessory = s.accessory === id ? '' : id;
-    else if (i.type === 'relic') s.relic = s.relic === id ? '' : id;
-    else if (i.type === 'consumable') {
+    if (!compatible(s.path, id)) return;
+    const slot = slots.find((k) => i.type === k);
+    if (slot) {
+      if (this.attack || this.roll) return;
+      s[slot] = slot !== 'weapon' && s[slot] === id ? '' : id;
+    } else if (i.type === 'consumable') {
       if (charts[id]) {
         if (!this.chart(charts[id])) {
           this.show('atlas');
@@ -714,13 +763,13 @@ export class Adventure {
     const s = this.s,
       i = items[id],
       price = cost(id);
-    if (!price || recipes[id] || i.type === 'material') return;
+    if (!price || (buy && !compatible(s.path, id)) || recipes[id] || i.type === 'material') return;
     if (buy) {
       if (s.gold < price || (!i.stackable && s.bag[id])) return;
       s.gold -= price;
       s.bag[id] = (s.bag[id] || 0) + 1;
     } else {
-      if (!s.bag[id] || [s.weapon, s.armor, s.relic, s.accessory].includes(id) || i.type === 'quest') return;
+      if (!s.bag[id] || slots.some((k) => s[k] === id) || i.type === 'quest') return;
       s.gold += Math.floor(price / 2);
       s.bag[id]--;
     }
@@ -730,6 +779,16 @@ export class Adventure {
   }
   move(p: Point, dx: number, dy: number) {
     const m = this.map;
+    if (
+      dx &&
+      dy &&
+      open(m, p.x + dx, p.y + dy, this.s) &&
+      (open(m, p.x + dx, p.y, this.s) || open(m, p.x, p.y + dy, this.s))
+    ) {
+      p.x += dx;
+      p.y += dy;
+      return;
+    }
     if (open(m, p.x + dx, p.y, this.s)) p.x += dx;
     if (open(m, p.x, p.y + dy, this.s)) p.y += dy;
   }
@@ -766,7 +825,8 @@ export class Adventure {
     } else {
       if (e.id.startsWith('priest-keeper-')) s.flags[e.id] = true;
       else s.respawn[e.id] = s.time + 90;
-      if (s.skills.includes('Paladin-3')) s.hp = Math.min(maxHP(s), s.hp + 8);
+      if (s.skills.includes('Paladin-3'))
+        s.hp = Math.min(maxHP(s), s.hp + (s.skills.includes('Paladin-13') ? 16 : 8));
       s.bag.iron = (s.bag.iron || 0) + 1;
       const rare = part && Math.random() < 0.15;
       if (rare) s.bag[part] = (s.bag[part] || 0) + 1;
@@ -777,9 +837,16 @@ export class Adventure {
     }
   }
   get blockCost() {
-    return this.s.weapon === 'forge_brass' ? 0 : this.s.skills.includes('Paladin-2') ? 4 : 8;
+    return this.s.weapon === 'forge_brass'
+      ? 0
+      : this.s.skills.includes('Paladin-12')
+        ? 2
+        : this.s.skills.includes('Paladin-2')
+          ? 4
+          : 8;
   }
   damage(n: number, source: Point) {
+    if (elevation(this.map, source) !== elevation(this.map, this.s)) return;
     if (this.immune > 0 || this.roll > 0 || this.guard > 0 || this.panel) return;
     if (this.undetected) {
       this.s.flags.spotted = true;
@@ -789,6 +856,7 @@ export class Adventure {
     const blockCost = this.blockCost;
     if (this.block && s.stamina >= blockCost) {
       s.stamina -= blockCost;
+      if (s.skills.includes('Paladin-15')) s.hp = Math.min(maxHP(s), s.hp + 5);
       this.immune = 0.25;
       this.fx(s, 'shield', 1);
       return;
@@ -798,14 +866,17 @@ export class Adventure {
       s.hp -
         Math.max(
           1,
-          Math.round(n * s.difficulty) - (s.armor ? 5 : 0) - (s.skills.includes('Paladin-1') ? 2 : 0),
+          Math.round(n * s.difficulty) -
+            defense(s) -
+            Number(trained(s, 8)) -
+            (s.skills.includes('Paladin-1') ? 2 : 0),
         ),
     );
     this.immune = 0.67;
     this.flash = 0.2;
     this.score.play('hurt');
     if ([4, 6].includes(this.map.region)) this.slow = 1.3;
-    if (!this.path.length) {
+    if (!this.path.length && !this.attack) {
       const v = approach(source, s, 0.32);
       this.move(s, v.x, v.y);
     }
@@ -815,7 +886,10 @@ export class Adventure {
     const s = this.s;
     const path = weaponPath(s),
       skills = s.skills;
-    const cost = heavy ? (skills.includes('Swordsman-2') ? 13 : 18) : skills.includes('Rogue-1') ? 3 : 5;
+    if (this.block || !compatible(s.path, s.weapon)) return;
+    const cost = heavy
+      ? (skills.includes('Swordsman-2') ? 13 : 18) - (trained(s, 9) ? 3 : 0)
+      : (skills.includes('Rogue-1') ? 3 : 5) - Number(trained(s, 10));
     if (this.cool > 0 || this.roll > 0 || s.stamina < cost) return;
     const bow = path === 'Ranger',
       staff = path === 'Mage';
@@ -827,38 +901,69 @@ export class Adventure {
           : path === 'Paladin'
             ? 1.15
             : 1;
-    this.swingDuration = this.cool = this.attack = (heavy ? 0.53 : 0.26) * speed;
+    this.swingDuration =
+      this.cool =
+      this.attack =
+        (heavy ? 0.53 : 0.26) * speed * (trained(s, 11) ? 0.9 : 1) * (skills.includes('Ranger-14') ? 0.8 : 1);
     this.swingFacing = this.facing;
+    this.moving = false;
+    this.path = [];
     s.stamina -= cost;
-    const base = 10 + level(s) * 2 + (items[s.weapon].effects?.damage || 0);
+    const base = 10 + (trained(s, 7) ? 5 : 0) + level(s) * 2 + (items[s.weapon].effects?.damage || 0);
     this.score.play(staff ? 'magic' : heavy ? 'heavy' : 'sword');
     if (bow || staff) {
-      const bonus = bow ? (skills.includes('Ranger-1') ? 8 : 0) : skills.includes('Mage-2') ? 10 : 0;
+      const bonus = bow
+        ? skills.includes('Ranger-13')
+          ? 18
+          : skills.includes('Ranger-1')
+            ? 8
+            : 0
+        : skills.includes('Mage-2')
+          ? 10
+          : 0;
       const split = bow && heavy && skills.includes('Ranger-3');
-      for (const offset of split ? [-0.21, 0, 0.21] : [0])
+      for (const offset of split
+        ? skills.includes('Ranger-15')
+          ? [-0.42, -0.21, 0, 0.21, 0.42]
+          : [-0.21, 0, 0.21]
+        : skills.includes('Mage-15')
+          ? [-0.055, 0.055]
+          : [0])
         this.shoot(
           s,
           this.facing + offset,
           Math.round((base + bonus) * (split ? 1 : heavy ? 2 : 1)),
           false,
-          bow ? (skills.includes('Ranger-2') ? 14 : 10) * (s.weapon === 'forge_hart' ? 2 : 1) : 8,
+          bow
+            ? (skills.includes('Ranger-12') ? 17.5 : skills.includes('Ranger-2') ? 14 : 10) *
+                (s.weapon === 'forge_hart' ? 2 : 1)
+            : skills.includes('Mage-12')
+              ? 12
+              : 8,
           bow,
         );
       return;
     }
-    const range = (heavy ? 2.7 : 2.15) + (skills.includes('Swordsman-0') ? 0.35 : 0);
+    const range =
+      (heavy ? 2.7 : 2.15) +
+      (skills.includes('Swordsman-12') ? 0.8 : skills.includes('Swordsman-0') ? 0.35 : 0);
     const ambush = path === 'Rogue' && skills.includes('Rogue-3') && this.ambush > 0;
     this.ambush = 0;
     const damage =
-      (base + (skills.includes('Swordsman-1') ? 5 : 0) + (path === 'Paladin' ? 4 : 0)) *
-      (heavy ? 2 : 1) *
-      (ambush ? 2 : 1);
+      (base +
+        (skills.includes('Swordsman-1') ? 5 : 0) +
+        (skills.includes('Paladin-14') ? 16 : path === 'Paladin' ? 4 : 0)) *
+      (heavy ? (skills.includes('Swordsman-15') ? 3 : 2) : 1) *
+      (ambush ? (skills.includes('Rogue-15') ? 3 : 2) : 1);
     for (const e of this.enemies)
       if (
+        elevation(this.map, s) === elevation(this.map, e) &&
         dist(s, e) < range + (e.boss ? 0.6 : 0) &&
-        Math.cos(angle(s, e) - this.facing) > (heavy ? -0.4 : 0.05)
+        Math.cos(angle(s, e) - this.facing) >
+          (heavy ? -0.4 : 0.05) - (skills.includes('Swordsman-13') ? 0.35 : 0)
       ) {
-        if (s.weapon === 'forge_captive' && !e.boss) e.stun = 0.4;
+        if ((s.weapon === 'forge_captive' || (heavy && skills.includes('Swordsman-14'))) && !e.boss)
+          e.stun = 0.4;
         if (s.weapon === 'forge_cinder') e.burn = 3;
         this.hit(e, damage, heavy ? 0.52 : 0.19);
       }
@@ -866,6 +971,8 @@ export class Adventure {
   shoot(p: Point, a: number, damage: number, enemy = true, speed = 5, arrow = false) {
     this.shots.push({
       ...point(p),
+      origin: elevation(this.map, p),
+      overCliffs: !enemy && p === this.s && this.ranged,
       dx: speed * Math.cos(a),
       dy: speed * Math.sin(a),
       life: 2.4,
@@ -901,12 +1008,12 @@ export class Adventure {
       else this.notice('The Spiral must touch the freed Hollow Altar.');
       return;
     }
-    if (this.cool > 0) return;
+    if (this.cool > 0 || this.block) return;
     const cost =
       s.weapon === 'forge_priest'
         ? 0
         : Math.ceil([15, 20, 35, 30][n] * (s.skills.includes('Mage-3') ? 0.7 : 1));
-    const power = s.skills.includes('Mage-2') ? 10 : 0;
+    const power = s.skills.includes('Mage-13') ? 28 : s.skills.includes('Mage-2') ? 10 : 0;
     if (s.shadow < cost || (n === 3 && s.ember < 30)) return this.notice('Recover energy before casting.');
     this.cool = 0.46;
     s.shadow -= cost;
@@ -916,7 +1023,7 @@ export class Adventure {
       this.mechanism(this.nearby, true);
     if (n === 2 && m.boss === 'captive' && dist(s, { x: 16, y: 18 }) < 2.5 && !s.flags['open-' + m.id])
       this.solve();
-    const target = this.closest(s);
+    const target = this.closest(s, this.ranged);
     if (n === 1) {
       this.shoot(s, target ? angle(s, target) : this.facing, 47 + power, false, 11);
       return;
@@ -924,14 +1031,16 @@ export class Adventure {
     const range = [3, 0, 4, 6][n];
     this.fx(s, n === 3 ? 'fire' : 'shadow', range, 0.48);
     for (const e of this.enemies)
-      if (dist(s, e) < range) {
+      if ((this.ranged || elevation(m, s) === elevation(m, e)) && dist(s, e) < range) {
         if (n === 2) e.stun = e.boss ? 0.5 : 2;
         if (n === 3) e.burn = 3;
         this.hit(e, [36, 0, 55, 90][n] + power, 0.4);
       }
   }
-  closest(p: Point) {
-    return this.enemies.filter((e) => e.hp > 0).sort((a, b) => dist(p, a) - dist(p, b))[0];
+  closest(p: Point, overCliffs = false) {
+    return this.enemies
+      .filter((e) => e.hp > 0 && (overCliffs || elevation(this.map, p) === elevation(this.map, e)))
+      .sort((a, b) => dist(p, a) - dist(p, b))[0];
   }
   update(dt: number, keys: Set<string>) {
     if (this.panel) return;
@@ -961,8 +1070,7 @@ export class Adventure {
       s.time,
       this.enemies.some((e) => e.boss && dist(s, e) < 8),
     );
-    let x = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft')),
-      y = Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup'));
+    let { x, y } = this.direction(keys);
     if (x || y) {
       this.path = [];
       this.selected = '';
@@ -970,6 +1078,8 @@ export class Adventure {
     const following = this.path.length && this.selected;
     while (this.path[0] && dist(s, this.path[0]) < 0.06) this.path.shift();
     if (following && !this.path.length) {
+      const foe = this.enemies.find((e) => e.id === following);
+      if (foe && !this.attack) this.facing = angle(s, foe);
       const person = this.objects.find((o) => o.id === following && o.walking !== undefined);
       if (person && dist(s, person) > 1.05) {
         this.walk(person, 0.75);
@@ -980,9 +1090,10 @@ export class Adventure {
       x = this.path[0].x - s.x;
       y = this.path[0].y - s.y;
     }
-    this.block = keys.has('l') && s.stamina >= this.blockCost;
+    if (this.attack) x = y = 0;
+    this.block = !this.attack && !this.roll && keys.has('l') && s.stamina >= this.blockCost;
     const sprint = (keys.has('shift') || this.path.length > 0) && s.stamina > 8 && (x || y);
-    const speed = (this.block ? 3 : this.slow ? 3.6 : sprint ? 9 : 6) * dt;
+    const speed = (this.block ? 3 : this.slow ? 3.6 : sprint ? (trained(s, 6) ? 10 : 9) : 6) * dt;
     const before = point(s);
     if (this.roll > 0) this.move(s, Math.cos(this.facing) * dt * 15, Math.sin(this.facing) * dt * 15);
     else if (x || y) {
@@ -995,21 +1106,32 @@ export class Adventure {
       this.score.play('step');
       this.foot = 0.25;
     }
-    if (this.path.length && !this.moving && dt > 0.005) this.path = [];
+    if (this.path.length && !this.attack && !this.moving && dt > 0.005) this.path = [];
     s.stamina = Math.min(
       100,
       Math.max(
         0,
         s.stamina +
-          dt * (sprint ? (s.skills.includes('Ranger-0') ? -5 : -9) : this.block || this.roll ? 0 : 21),
+          dt *
+            (sprint
+              ? s.skills.includes('Ranger-0')
+                ? -5
+                : -9
+              : this.block || this.roll
+                ? 0
+                : trained(s, 5)
+                  ? 26
+                  : 21),
       ),
     );
     s.shadow = Math.min(
       100,
-      s.shadow + dt * (s.skills.includes('Mage-0') ? 10 : 6) * (s.weapon === 'forge_coil' ? 2 : 1),
+      s.shadow +
+        dt *
+          (s.skills.includes('Mage-14') ? 16 : s.skills.includes('Mage-0') ? 10 : 6) *
+          (s.weapon === 'forge_coil' ? 2 : 1),
     );
     s.ember = Math.min(100, s.ember + dt * ((s.relic ? 10 : 6) + (s.skills.includes('Mage-1') ? 4 : 0)));
-    if (keys.has('j') || keys.has('k')) this.swing(keys.has('k'));
     if (s.companion) {
       const a = s.companion,
         previous = point(a);
@@ -1059,7 +1181,10 @@ export class Adventure {
       b.x += b.dx * dt;
       b.y += b.dy * dt;
       b.life -= dt;
-      if (!open(m, b.x, b.y, s)) {
+      if (
+        (!b.overCliffs && elevation(m, b) !== b.origin) ||
+        (!open(m, b.x, b.y, s) && !(b.overCliffs && cliffFace(m, b)))
+      ) {
         b.life = 0;
         continue;
       }
@@ -1069,7 +1194,7 @@ export class Adventure {
           b.life = 0;
         }
       } else {
-        const e = this.closest(b);
+        const e = this.closest(b, b.overCliffs);
         if (e && dist(e, b) < (e.boss ? 1.1 : 0.67)) {
           this.hit(e, b.damage);
           b.life = 0;
@@ -1096,6 +1221,10 @@ export class Adventure {
     }
     if (e.stun > 0) {
       e.stun -= dt;
+      return;
+    }
+    if (elevation(this.map, s) !== elevation(this.map, e)) {
+      e.wind = 0;
       return;
     }
     e.wait -= dt;

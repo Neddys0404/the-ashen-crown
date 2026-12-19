@@ -1,7 +1,20 @@
+import { relief } from './terrain';
 import { chart, known, paintChart } from './atlas';
 import type { Paint } from './paint';
-import { paths, recipes, charts, disciplines, powers } from '../data/items/forge';
-import { canCraft, canLearn, lessons, points } from './skills';
+import {
+  paths,
+  recipes,
+  charts,
+  disciplines,
+  powers,
+  armorRecipes,
+  slots,
+  slotNames,
+  compatible,
+  requiredPath,
+  type Slot,
+} from '../data/items/forge';
+import { canCraft, canLearn, lessons, points, defense } from './skills';
 import { questions, tales, progress, chronicles } from './tales';
 import { Adventure, cost, type Panel } from './adventure';
 import { dist, grid, gates, roads, nextRoad, regions, titles, world, trials } from './world';
@@ -25,13 +38,14 @@ const controlText = [
   ['WASD / Arrows', 'Walk · Shift to sprint'],
   ['G', 'Follow the gold marker on foot'],
   ['E', 'Interact or advance dialogue'],
-  ['J / Click', 'Strike in facing direction'],
+  ['J / Click', 'Strike once per press'],
   ['K / L', 'Heavy strike / hold to block'],
   ['Space', 'Dash in facing direction'],
   ['Q / 1–4', 'Cast unlocked Spiral arts'],
   ['R', 'Ember Guard or hold sun seal'],
   ['F', 'Drink a healing draught'],
-  ['I / B / P', 'Pack / Spiral / Passive skills'],
+  ['I / C', 'Pack / Equipment'],
+  ['B / P', 'Spiral / Class and skills'],
   ['M / Tab', 'World map / journal'],
   ['Esc', 'Pause or close menu'],
 ];
@@ -51,7 +65,9 @@ export class Interface {
   lastTime = 0;
   keys = new Set<string>();
   view = '';
-  discipline = 0;
+  preview = 0;
+  armorTab = false;
+  slot: Slot = 'weapon';
   constructor(
     public g: Adventure,
     public renderer: Paint,
@@ -64,13 +80,18 @@ export class Interface {
       if (e.metaKey || e.altKey || e.ctrlKey) return;
       if (['tab', ' ', 'enter', 'arrowup', 'arrowdown', 'arrowright', 'arrowleft'].includes(k))
         e.preventDefault();
-      if (e.repeat) return;
+      if (e.repeat || this.keys.has(k)) return;
       this.keys.add(k);
       this.keypress(k);
     });
-    document.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    document.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      this.keys.delete(k);
+      if (k === 'l') g.block = false;
+    });
     window.addEventListener('blur', () => {
       this.keys.clear();
+      g.block = false;
       if (!g.panel) g.show('pause');
     });
     document.addEventListener('click', (e) => {
@@ -141,7 +162,10 @@ export class Interface {
       return;
     }
     const menu = (
-      { i: 'bag', tab: 'journal', m: 'local', b: 'spiral', p: 'skills' } as Record<string, Panel>
+      { i: 'bag', c: 'equipment', tab: 'journal', m: 'local', b: 'spiral', p: 'skills' } as Record<
+        string,
+        Panel
+      >
     )[k];
     if (g.panel) {
       if (k === 'escape' || menu === g.panel || (k === 'm' && g.panel === 'atlas')) this.act('close');
@@ -152,11 +176,11 @@ export class Interface {
       g.show(menu || 'pause');
       return;
     }
+    if (k === 'l' && !g.attack && !g.roll && s.stamina >= g.blockCost) g.block = true;
     if (k === 'g') g.guide();
     if (k === 'e') g.interact();
     if (k === 'f') s.bag.healing_draught ? g.use('healing_draught') : g.notice('No healing draughts left.');
-    if (k === 'j' || k === 'k') g.swing(k === 'k');
-    if (k === ' ') g.dash();
+    if (k === 'j' || k === 'k' || k === ' ') g.action(k, this.keys);
     if (['r', '1', '2', '3', '4', 'q'].includes(k)) g.cast(k);
   }
   close() {
@@ -174,10 +198,13 @@ export class Interface {
     g.score.play('menu');
     switch (a) {
       case 'new':
+        this.slot = 'weapon';
+        this.preview = 0;
+        this.armorTab = false;
         g.start({ ...fresh(), ...preference() });
         g.say(
           'Turnip Fields',
-          'The King has raised the tithe again. By dawn every road out of the village is watched. You are Kael, a farmhand with one morning left to earn your keep.',
+          'Far above the clouds, a spell holds the islands of Eldoria aloft. The King has raised the tithe again. By dawn his men will guard every skybridge. You are Kael, a farmhand with one morning left to earn your keep.',
           'c0',
         );
         break;
@@ -223,8 +250,19 @@ export class Interface {
       case 'craft':
         g.craft(b);
         break;
+      case 'choose':
+        g.choose(paths[this.preview]);
+        break;
+      case 'preview':
+        this.preview = n;
+        this.render();
+        break;
+      case 'wear':
+        this.slot = slots[n];
+        this.render();
+        break;
       case 'branch':
-        this.discipline = n;
+        this.armorTab = b === 'armor';
         this.render();
         break;
       case 'equip':
@@ -298,7 +336,10 @@ export class Interface {
       p = g.panel,
       s = g.s,
       q = g.quest;
-    if (p) this.keys.clear();
+    if (p) {
+      this.keys.clear();
+      g.block = false;
+    }
     if (p !== 'local') this.view = '';
     this.last = '';
     this.layer.className = p;
@@ -415,10 +456,69 @@ export class Interface {
         title = 'Credits';
         html = credits;
         break;
+      case 'equipment': {
+        title = 'Equipment';
+        label =
+          (s.path || 'Choose a class with P') +
+          '　·　Weapon +' +
+          items[s.weapon].effects?.damage +
+          '　·　Defense ' +
+          defense(s);
+        const options = Object.keys(s.bag).filter(
+          (id) => s.bag[id] && items[id].type === this.slot && compatible(s.path, id),
+        );
+        html =
+          '<div class="wardrobe"><div>' +
+          slots
+            .map((slot, n) => {
+              const id = s[slot];
+              return button(
+                'wear/' + n,
+                (id ? icon(id) : '') +
+                  '<small>' +
+                  slotNames[slot] +
+                  '</small>' +
+                  (items[id]?.name || 'Empty'),
+                slot === this.slot,
+              );
+            })
+            .join('') +
+          '</div><section><h3>' +
+          slotNames[this.slot] +
+          '</h3>' +
+          (options
+            .map((id) => {
+              const item = items[id],
+                worn = s[this.slot] === id;
+              return button(
+                'equip/' + id,
+                icon(id) +
+                  (worn ? '◆ ' : '') +
+                  item.name +
+                  '<small>' +
+                  (item.effects?.defense
+                    ? 'Defense +' + item.effects?.defense
+                    : item.effects?.damage
+                      ? 'Damage +' + item.effects?.damage
+                      : item.description) +
+                  (powers[id] ? ' · ' + powers[id] : '') +
+                  '<br>' +
+                  (worn ? (this.slot === 'weapon' ? 'Equipped' : 'Remove') : 'Equip') +
+                  '</small>',
+                worn && this.slot === 'weapon',
+              );
+            })
+            .join('') ||
+            '<p>No compatible items in your pack.</p><small>Visit the Brass Hammer in Sparksprocket to forge equipment.</small>') +
+          '</section></div>' +
+          button('open/bag', 'Inventory');
+        break;
+      }
       case 'bag':
         title = 'Inventory';
         label = 'Level ' + level(s) + '  ·  ' + s.xp + ' XP  ·  ' + s.gold + ' gold';
         html =
+          button('open/equipment', 'Equipment　·　C') +
           '<p>' +
           items[s.weapon].name +
           '　·　' +
@@ -430,11 +530,12 @@ export class Interface {
             .filter(([, qty]) => qty > 0)
             .map(([id, qty]) => {
               const i = items[id],
-                on = [s.weapon, s.armor, s.relic, s.accessory].includes(id);
+                on = slots.some((k) => s[k] === id);
               return button(
                 'equip/' + id,
                 icon(id) +
                   (on ? '◆ ' : '') +
+                  (!compatible(s.path, id) ? requiredPath(id) + ' only · ' : '') +
                   i.name +
                   (i.stackable ? ' × ' + qty : '') +
                   '<small>' +
@@ -445,12 +546,12 @@ export class Interface {
                       ' damage' +
                       (powers[id] ? '<br>' + powers[id] : '')
                     : i.effects?.defense
-                      ? '−5 incoming damage'
+                      ? i.description + ' · Defense +' + i.effects.defense
                       : id === 'glow_root'
                         ? '10 seconds of protection'
                         : i.description) +
                   '</small>',
-                i.type === 'quest' || i.type === 'material' || id === s.weapon,
+                i.type === 'quest' || i.type === 'material' || id === s.weapon || !compatible(s.path, id),
               );
             })
             .join('') +
@@ -580,10 +681,15 @@ export class Interface {
                 '">' +
                 button(
                   p === 'travel' ? 'travel/' + id : 'plot/' + id,
-                  sprite('l' + [0, 1, 4, 8, 6, 9, 10, 12, 14, 15][i]) +
+                  '<canvas data-island="' +
+                    id +
+                    '"></canvas>' +
+                    sprite('l' + [0, 1, 4, 8, 6, 9, 10, 12, 14, 15][i]) +
+                    '<span>' +
                     (here ? '◆ ' : !seen ? '◇ ' : '') +
                     titles[i] +
-                    (stone ? ' ✦' : ''),
+                    (stone ? ' ✦' : '') +
+                    '</span>',
                   p === 'travel' ? !stone || here : !!gates[i] && !s.flags[gates[i]],
                 ) +
                 '</div>'
@@ -591,26 +697,63 @@ export class Interface {
             })
             .join('') +
           '</div><p>◆ Current　 ◇ Charted　 ✦ Waystone　 ·　 ' +
-          (p === 'atlas'
-            ? 'Walk to a crossing · Learn new routes from villagers or maps.'
-            : 'Choose a lit stone to travel.') +
+          (p === 'atlas' ? 'Walk onto a skybridge and press E to cross.' : 'Choose a lit stone to travel.') +
           '</p>';
         break;
       case 'skills': {
-        title = 'Paths of mastery';
+        const portraits = ['strike/u0', 'motion/d9', 'dagger/k2', 'hammer/f0', 'motion/d12'];
+        if (!s.path) {
+          title = 'Choose your class';
+          label = 'One class for this journey　·　Your choice is permanent';
+          const path = paths[this.preview];
+          const roles = [
+            'Sweep a wide arc and stagger foes with heavy sword strikes.',
+            'Fire volleys from the high ground and outrun pursuit.',
+            'Dash behind a foe and strike from the shadows.',
+            'Hold the line with a warhammer and recover health by blocking.',
+            'Cast from high ground and channel the Spiral through your staff.',
+          ];
+          html =
+            '<div class="professions">' +
+            paths
+              .map((name, i) =>
+                button(
+                  'preview/' + i,
+                  '<img alt="" src="/assets/' +
+                    portraits[i] +
+                    '.png">' +
+                    name +
+                    '<small>' +
+                    disciplines[name] +
+                    '</small>',
+                  i === this.preview,
+                ),
+              )
+              .join('') +
+            '</div><p>' +
+            roles[this.preview] +
+            '</p><small>You will learn only ' +
+            path +
+            ' passives and wield one weapon type. Your first ' +
+            disciplines[path].toLowerCase() +
+            ' is included.</small>' +
+            button('choose', 'Become a ' + path);
+          break;
+        }
+        const path = s.path;
+        title = path + ' mastery';
         label =
           'Level ' +
           level(s) +
           '　·　' +
           points(s) +
-          (points(s) === 1 ? ' point' : ' points') +
-          ' available　·　' +
-          (300 - (s.xp % 300)) +
-          ' XP to next level';
+          ' points available　·　' +
+          s.skills.length +
+          ' / 16 learned';
         html =
-          '<small>Gain one point per level. Mix paths freely. Learn both middle skills to unlock mastery.</small><div class="trees">' +
-          paths
-            .map((path, i) => {
+          '<small>One point per level. Learn both branches to master a rank and open the next.</small><div class="trees">' +
+          ['Initiate', 'Adept', 'Expert', 'Master']
+            .map((rank, i) => {
               const node = (n: number) => {
                 const id = path + '-' + n,
                   [name, info] = lessons[path][n],
@@ -629,16 +772,16 @@ export class Interface {
               };
               return (
                 '<article><header><img src="/assets/' +
-                ['strike/u0', 'motion/d9', 'dagger/k2', 'hammer/f0', 'motion/d12'][i] +
+                portraits[paths.indexOf(path)] +
                 '.png">' +
-                path +
+                rank +
                 '</header>' +
-                node(0) +
+                node(i * 4 + 0) +
                 '<div class="forks">' +
-                node(1) +
-                node(2) +
+                node(i * 4 + 1) +
+                node(i * 4 + 2) +
                 '</div>' +
-                node(3) +
+                node(i * 4 + 3) +
                 '</article>'
               );
             })
@@ -649,16 +792,66 @@ export class Interface {
       case 'forge': {
         title = 'The Brass Hammer';
         label = s.gold + ' gold　·　' + (s.bag.iron || 0) + ' iron　·　Equipped — ' + items[s.weapon].name;
-        const path = paths[this.discipline];
+        const path = s.path;
+        if (!path) {
+          html =
+            '<p>Brin needs to know your class before he can fit your gear.</p>' +
+            button('open/skills', 'Choose a class') +
+            button('open/shop', 'Back to trade');
+          break;
+        }
+        const nav =
+          '<nav class="branches">' +
+          button('branch/weapons', path + ' weapons', !this.armorTab) +
+          button('branch/armor', path + ' armor', this.armorTab) +
+          button('open/equipment', 'Equipment') +
+          '</nav>';
+        if (this.armorTab) {
+          html =
+            nav +
+            '<p>Forge each piece from left to right. Brin equips it immediately.</p><div class="armortree">' +
+            Object.values(armorRecipes)
+              .filter((r) => r.path === path)
+              .map((r) =>
+                button(
+                  'craft/' + r.id,
+                  icon(r.id) +
+                    (s.bag[r.id] ? '◆ ' : '') +
+                    r.name +
+                    '<small>' +
+                    slotNames[r.slot] +
+                    ' · +' +
+                    r.defense +
+                    ' defense<br>' +
+                    (s.bag[r.id]
+                      ? 'Forged'
+                      : r.iron +
+                        ' iron · ' +
+                        r.price +
+                        'g' +
+                        (r.material
+                          ? '<br>' +
+                            (s.bag[r.material] ? '◆ ' : '') +
+                            items[r.material].name +
+                            ' · ' +
+                            r.source
+                          : '')) +
+                    '</small>',
+                  !canCraft(s, r.id),
+                ),
+              )
+              .join('') +
+            '</div><small>◆ Forged or collected · Rare materials drop from the listed foes.</small>' +
+            button('open/shop', 'Back to trade');
+          break;
+        }
         const list = Object.values(recipes).filter((r) => r.path === path);
         const columns = [
           [list[0], ...list.filter((r) => r.material && !r.boss)],
           [list[1], ...list.filter((r) => r.boss)],
         ];
         html =
-          '<nav class="branches">' +
-          paths.map((name, i) => button('branch/' + i, name, i === this.discipline)).join('') +
-          '</nav>' +
+          nav +
           '<p>' +
           disciplines[path] +
           '　·　Forge to equip. Earlier weapons stay in your pack.</p><div class="recipes">' +
@@ -715,7 +908,7 @@ export class Interface {
         title = g.merchant;
         label = 'Trading · ' + s.gold + ' gold';
         html =
-          (g.nearby?.kind === 'forge' ? button('open/forge', 'Forge weapons　·　View patterns') : '') +
+          (g.nearby?.kind === 'forge' ? button('open/forge', 'Forge weapons and armor') : '') +
           '<div class="columns"><div><h3>Buy</h3>' +
           [
             'healing_draught',
@@ -732,7 +925,8 @@ export class Interface {
               button(
                 'buy/' + id,
                 items[id].name + ' · ' + cost(id) + 'g',
-                s.gold < cost(id) ||
+                !compatible(s.path, id) ||
+                  s.gold < cost(id) ||
                   (charts[id] && (!!s.bag[id] || charts[id].every((a) => known(s, a)))) ||
                   (!!s.bag[id] && !items[id].stackable),
               ),
@@ -743,7 +937,7 @@ export class Interface {
             .filter(
               (id) =>
                 s.bag[id] > 0 &&
-                ![s.weapon, s.armor, s.relic, s.accessory].includes(id) &&
+                !slots.some((k) => s[k] === id) &&
                 items[id].type !== 'quest' &&
                 cost(id) > 0,
             )
@@ -796,6 +990,10 @@ export class Interface {
       html +
       (close ? button('close', 'Esc · Close') : '') +
       '</section>';
+    if (p === 'atlas' || p === 'travel')
+      this.layer
+        .querySelectorAll<HTMLCanvasElement>('canvas[data-island]')
+        .forEach((canvas) => relief(canvas, world[canvas.dataset.island!]));
     if (p === 'local')
       paintChart(this.layer.querySelector('canvas')!, this.renderer, world[this.view] || g.map);
   }
@@ -907,6 +1105,7 @@ export class Interface {
       '<div class="tools box">' +
       [
         ['i', 'Pack', 'bag'],
+        ['c', 'Gear', 'equipment'],
         ['b', 'Spiral', 'spiral'],
         ['p', 'Skills' + (points(s) > 0 ? ' +' + points(s) : ''), 'skills'],
         ['m', 'Map', 'local'],

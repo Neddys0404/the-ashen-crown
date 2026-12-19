@@ -19,7 +19,7 @@ export const original = [
   opening(3, 'Show the brand to Grandmother Edda', 'edda'),
   opening(4, 'Slip around the west side of the tax hall', 'window'),
   opening(4, 'Listen at the shutters', 'listen'),
-  opening(5, 'Escape east or northeast', 'road1'),
+  opening(5, 'Cross the east or northeast skybridge', 'road1'),
   quest(2, 'Where the Road Ends', 'Find the Blackthorn ranger', 'ranger'),
   quest(2, 'The Blind Hart', 'Free the Hart beneath Blackthorn', 'hart'),
   quest(2, 'A Debt of Leaves', 'Read the names at the autumn shrine', 'names'),
@@ -49,7 +49,7 @@ export const lines: Record<string, string> = {
     'Another morning on your knees, Kael. Help me pull the last row before the King takes his share. Leave the little ones for seed.',
   crop: 'Under the last turnip you find a small copper coin. Henrik folds your fingers around it. “Better in your hand than his.”',
   maria:
-    'Half our harvest went to Sunspire. Now the collector wants coin as well. How am I to plant silver in this soil?',
+    'Half our harvest went to Sunspire. Now the collector wants coin as well. Our river spills into the clouds, and the rain brings it back. Tell me, Kael, when did a king ever rain silver?',
   tomas:
     'I counted the horses. Six came in, seven went out. The last one was pulling a cart with the curtains sewn shut.',
   levy: 'Collector Voss slams the scales down. “By decree of the King, another tithe. No silver? Then one able body from each house.” Maria steps in front of her son. The guard writes down both names.',
@@ -63,7 +63,7 @@ export const lines: Record<string, string> = {
   window:
     'Two sentries turn away to light their pipes. You ease a loose shutter open. Voss is arguing with a man in white.',
   listen:
-    '“These are farmers,” Voss whispers. “The blood of the Old Ones flows through them,” says the High Priest. “The crown must feed.” A floorboard snaps. Run east, across the bridge!',
+    '“These are farmers,” Voss whispers. “The blood of the Old Ones flows through them,” says the High Priest. “The crown must feed.” A floorboard snaps. Run to the eastern skybridge! [E] Cross from anywhere on its planks.',
   ranger:
     'A cart went by at dawn. A little hand dropped this ribbon. My hounds lost the scent at the old barrow. Cut the iron collar from the Hart and it will show you their road.',
   hart: 'The collar splits. A stag made of leaves climbs from the husk. Its antlers point toward autumn. A sliver of shadow follows your hand. [1] Umbral Throw unlocked.',
@@ -97,7 +97,8 @@ export const lines: Record<string, string> = {
     'The last link shines in your palm. You can return the years to the people and leave the throne vacant, or bind your own life to the Spiral and keep watch over Eldoria.',
 };
 for (const a of chapters) for (const [, id, , , text] of a.scenes) lines[id] = text;
-lines.road1 = 'The patrols lose the trail at the treeline. The roads to Blackthorn and Copperleaf are open.';
+lines.road1 =
+  'The patrols stop at the last lantern. Beneath your boots, the river falls away into an ocean of clouds.';
 export const tiers = ['Awakening', 'Survival', 'Mastery', 'Shadow and Ember', 'Final Awakening'];
 export const seals = ['edda', 'hart', 'brass', 'captive', 'shade'];
 export const spells = [

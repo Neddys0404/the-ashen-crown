@@ -11,6 +11,10 @@ require('./browser.cjs')(async ({ page, press, click, shot, state, modal, close,
   assert.equal(await page.$$eval('.mapgrid button', (els) => els.length), 1);
   await press('Escape');
   await press('p');
+  await click('preview/3');
+  await shot('class-choice');
+  await click('choose');
+  assert.equal(await page.$('[data-act="lesson/Ranger-0"]'), null);
   await click('lesson/Paladin-0');
   assert.equal((await state()).hp, 120);
   await press('Escape');
@@ -33,6 +37,8 @@ require('./browser.cjs')(async ({ page, press, click, shot, state, modal, close,
     bag: { ...start.bag, iron: 20, part_hart: 1 },
   });
   await press('p');
+  await click('preview/1');
+  await click('choose');
   for (const key of [0, 2, 1, 3]) await click('lesson/Ranger-' + key);
   await shot('skills');
   assert.equal((await state()).skills.length, 4);
@@ -44,13 +50,24 @@ require('./browser.cjs')(async ({ page, press, click, shot, state, modal, close,
   assert.equal(await modal(), 'shop');
   await click('buy/caravan_map');
   await click('open/forge');
-  await click('branch/1');
+  await click('branch/weapons');
   await click('craft/ranger_iron');
   await click('craft/ranger_iron_steel');
   await shot('forge');
   await click('craft/forge_hart');
   assert.equal((await state()).weapon, 'forge_hart');
   assert.equal((await state()).bag.part_hart, 0);
+  await click('branch/armor');
+  for (const slot of ['headgear', 'armor', 'gloves', 'boots']) await click('craft/ranger_' + slot + '_0');
+  await shot('armor');
+  await press('Escape');
+  await press('c');
+  await click('wear/1');
+  await shot('equipment');
+  await click('equip/ranger_headgear_0');
+  assert.equal((await state()).headgear, '');
+  await click('equip/ranger_headgear_0');
+  assert.equal((await state()).headgear, 'ranger_headgear_0');
   await press('Escape');
   await press('i');
   await click('equip/caravan_map');

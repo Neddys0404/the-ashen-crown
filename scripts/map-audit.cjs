@@ -22,12 +22,14 @@ async function run() {
       fs.writeFileSync(dir + '/' + name + '.png', Buffer.from(data.split(',')[1], 'base64')),
     );
     const result = await page.evaluate(async () => {
-      const { world, visibleRoads } = await import('/src/game/world.ts');
+      const { world, visibleRoads, river } = await import('/src/game/world.ts');
       const { paintChart } = await import('/src/game/atlas.ts');
       const { Paint } = await import('/src/game/paint.ts');
       const { Adventure } = await import('/src/game/adventure.ts');
       const { story } = await import('/src/game/story.ts');
-      const images = {};
+      const images = { clouds: new Image() };
+      images.clouds.src = '/assets/clouds.png';
+      await images.clouds.decode();
       await Promise.all(
         Object.entries({
           buildings: ['b', 12],
@@ -36,6 +38,8 @@ async function run() {
           cast: ['c', 30],
           landmarks: ['l', 16],
           hero: ['h', 16],
+          stride: ['vdiag', 16],
+          diagonal: ['attack', 20],
           dagger: ['k', 9],
           strike: ['u', 12],
           motion: ['d', 15],
@@ -80,14 +84,18 @@ async function run() {
           await window.capture(name, canvas.toDataURL());
         };
         await capture(m.id, s.x, s.y);
+        if (m.water.length) await capture(m.id + '--source', river(m, 6) + (m.id === 'copper' ? -4 : 4), 6);
         const chart = document.createElement('canvas');
         paintChart(chart, paint, m);
         if (!chart.width || chart.width * m.h !== chart.height * m.w) throw Error('Distorted map ' + m.id);
         if (m.id === 'fields') {
+          await window.capture('island', chart.toDataURL());
+          await capture('ford', 31, 19);
+          await capture('falls', 28, 55);
           const seen = new Set();
           const draw = paint.object.bind(paint);
           paint.object = (ctx, key, ...args) => {
-            if (/^[ukfd]\d+$/.test(key)) seen.add(key);
+            if (/^(?:[ukfd]|vdiag|attack)\d+$/.test(key)) seen.add(key);
             draw(ctx, key, ...args);
           };
           for (const [n, weapon] of [
@@ -98,16 +106,25 @@ async function run() {
             'mage_iron',
           ].entries()) {
             s.weapon = weapon;
-            for (const [d, direction] of [0, Math.PI / 2, -Math.PI / 2, Math.PI].entries()) {
+            s.path = ['Swordsman', 'Rogue', 'Paladin', 'Ranger', 'Mage'][n];
+            for (const [d, direction] of Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4).entries()) {
               game.facing = direction;
+              game.attack = game.roll = 0;
+              game.moving = true;
+              for (let j = 0; j < 4; j++) {
+                s.time = j * 0.1;
+                paint.draw(c);
+              }
               game.cool = game.roll = 0;
               s.stamina = 100;
               game.swing();
               for (const [i, t] of [0.9, 0.55, 0.18].entries()) {
                 game.attack = t * game.swingDuration;
-                if (!d && n === 0) await capture('strike-' + i, 18, 19);
+                if (d === 1 && n === 0) await capture('diagonal-' + i, 18, 19);
+                else if (!d && n === 0) await capture('strike-' + i, 18, 19);
                 else paint.draw(c);
               }
+              game.attack = 0;
               game.dash();
               for (const [i, t] of [0.21, 0.15, 0.09, 0.02].entries()) {
                 game.roll = t;
@@ -116,7 +133,7 @@ async function run() {
               }
             }
           }
-          if (seen.size !== 45) throw Error('Expected all 45 action sprites, saw ' + [...seen]);
+          if (seen.size !== 81) throw Error('Expected all 81 movement and action sprites, saw ' + [...seen]);
           game.resetMap();
         }
         if (m.room || m.boss) {
@@ -137,7 +154,7 @@ async function run() {
               throw Error('Entrance or approach did not appear on ' + m.id);
           }
           if (!game.objects.some((a) => a.id === o.id)) throw Error('Missing exit ' + m.id + ' ' + o.id);
-          await capture(m.id + '--' + o.id, o.x, o.y + 1);
+          await capture(m.id + '--' + o.id, o.x, o.y + (o.deck ? 0 : 1));
           exits++;
         }
         for (const [i, t] of m.terraces.entries()) {

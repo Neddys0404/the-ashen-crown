@@ -28,7 +28,7 @@ require('./browser.cjs')(async ({ page, shot, press, click, wait, state, modal, 
   await shot('arts');
   await press('Escape');
   await press('i');
-  await shot('equipment');
+  await shot('inventory');
   await click('equip/ember_amulet');
   await press('Escape');
   await use('stone9');

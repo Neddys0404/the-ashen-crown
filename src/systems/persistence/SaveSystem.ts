@@ -1,4 +1,4 @@
-import { recipes } from '../../data/items/forge';
+import { recipes, paths, compatible, starter, slots, type Path } from '../../data/items/forge';
 import { story, seals, original } from '../../game/story';
 import { items } from '../../data/items/items';
 export type Point = { x: number; y: number };
@@ -17,6 +17,10 @@ export function fresh() {
     seen: {} as Record<string, number>,
     visited: ['fields'],
     charted: [] as string[],
+    path: '' as Path | '',
+    headgear: '',
+    gloves: '',
+    boots: '',
     skills: [] as string[],
     respawn: {} as Record<string, number>,
     stones: [] as string[],
@@ -42,7 +46,11 @@ export function fresh() {
 }
 export type Run = ReturnType<typeof fresh>;
 export const level = (s: Run) => 1 + Math.floor(s.xp / 300);
-export const maxHP = (s: Run) => 90 + level(s) * 10 + (s.skills.includes('Paladin-0') ? 20 : 0);
+export const maxHP = (s: Run) =>
+  90 +
+  level(s) * 10 +
+  (s.path && s.skills.includes(s.path + '-4') ? 15 : 0) +
+  (s.skills.includes('Paladin-0') ? 20 : 0);
 export const tier = (s: Run) => seals.filter((id) => s.flags[id]).length;
 const key = (slot: number) => 'ashen-crown-save-slot-' + slot;
 export function save(s: Run, slot = 0) {
@@ -104,7 +112,25 @@ export function load(slot: number): Run | null {
       for (const r of Object.values(recipes)) {
         if (r.boss && data.flags[r.boss]) data.bag[r.material!] = 1;
       }
-    return { ...fresh(), ...data };
+    const s: Run = { ...fresh(), ...data };
+    // Older saves permitted several trees at once. Preserve inventory and
+    // refund mixed lessons so their owner can make the permanent choice.
+    if (data.path === undefined) {
+      const old = paths.filter((p) => s.skills.some((id) => id.startsWith(p + '-')));
+      s.path = old.length === 1 ? old[0] : '';
+    }
+    if (s.path !== '' && !paths.includes(s.path)) return null;
+    s.skills = s.skills.filter((id) => s.path && id.startsWith(s.path + '-'));
+    for (const slot of slots) {
+      const id = s[slot];
+      if (!s.bag[id] || items[id]?.type !== slot || !compatible(s.path, id)) s[slot] = '';
+    }
+    if (!s.weapon) {
+      s.weapon = s.path ? starter(s.path) : 'rusted_knife';
+      s.bag[s.weapon] = 1;
+    }
+    s.hp = Math.min(s.hp, maxHP(s));
+    return s;
   } catch {
     return null;
   }

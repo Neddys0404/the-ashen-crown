@@ -159,3 +159,82 @@ export const powers: Record<string, string> = {
   forge_shade: 'Dashes cost no stamina',
   forge_priest: 'Spiral casts cost no shadow',
 };
+
+export const armorSlots = ['headgear', 'armor', 'gloves', 'boots'] as const;
+export const slots = ['weapon', ...armorSlots, 'accessory', 'relic'] as const;
+export type Slot = (typeof slots)[number];
+export const slotNames: Record<Slot, string> = {
+  weapon: 'Weapon',
+  headgear: 'Head',
+  armor: 'Chest',
+  gloves: 'Hands',
+  boots: 'Feet',
+  accessory: 'Accessory',
+  relic: 'Relic',
+};
+export const starter = (path: Path) => (path === 'Rogue' ? 'rusted_knife' : path.toLowerCase() + '_training');
+export const armorRecipes: Record<
+  string,
+  Omit<Recipe, 'damage'> & { slot: (typeof armorSlots)[number]; defense: number }
+> = {};
+const sets: Record<Path, string[]> = {
+  Swordsman: ['Vanguard', 'Helm', 'Cuirass', 'Gauntlets', 'Sabatons'],
+  Ranger: ['Briar', 'Hood', 'Jerkin', 'Bracers', 'Treads'],
+  Rogue: ['Night', 'Mask', 'Leathers', 'Wraps', 'Steps'],
+  Paladin: ['Dawn', 'Crown', 'Plate', 'Fists', 'Greaves'],
+  Mage: ['Astral', 'Hat', 'Robes', 'Cuffs', 'Shoes'],
+};
+for (const [i, path] of paths.entries()) {
+  const id = starter(path);
+  if (path !== 'Rogue') {
+    supplies[id] = {
+      ...supplies[root(path)],
+      id,
+      name: 'Practice ' + disciplines[path],
+      effects: { damage: 5 },
+    };
+  }
+  // Only renewable trophies enter armor patterns. Guardian drops are reserved for weapons.
+  const trophies = Object.values(recipes).filter((r) => r.path === path && r.material && !r.boss);
+  for (const [j, slot] of armorSlots.entries()) {
+    let parent: string | undefined;
+    for (let rank = 0; rank < 3; rank++) {
+      const id = path.toLowerCase() + '_' + slot + '_' + rank;
+      const rare = rank === 2 ? trophies[j % trophies.length] : undefined;
+      const name = ['Field', 'Tempered', sets[path][0]][rank] + ' ' + sets[path][j + 1];
+      const defense = rank + 1 + (slot === 'armor' ? 3 : 0);
+      armorRecipes[id] = {
+        id,
+        path,
+        slot,
+        name,
+        defense,
+        parent,
+        iron: rank + 1,
+        price: 10 * (rank + 1),
+        material: rare?.material,
+        source: rare?.source,
+      };
+      supplies[id] = {
+        id,
+        name,
+        type: slot,
+        description: path + ' · ' + slotNames[slot],
+        stackable: false,
+        quantity: 1,
+        value: 0,
+        icon: '/assets/armor/g' + (4 * i + j) + '.png',
+        effects: { defense },
+      };
+      parent = id;
+    }
+  }
+}
+export function requiredPath(id: string): Path | undefined {
+  if (id === 'star_metal_blade') return 'Swordsman';
+  return recipes[id]?.path ?? armorRecipes[id]?.path ?? paths.find((p) => starter(p) === id);
+}
+export function compatible(path: Path | '', id: string) {
+  const required = requiredPath(id);
+  return !required || required === path || (!path && id === 'rusted_knife');
+}

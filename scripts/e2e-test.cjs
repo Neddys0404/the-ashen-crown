@@ -85,6 +85,9 @@ require('./browser.cjs')(
     } else {
       await click('new');
       await close();
+      await press('p');
+      await click('choose');
+      await press('Escape');
     }
     let last = '';
     for (let j = 0; j < 390; j++) {
@@ -151,12 +154,18 @@ require('./browser.cjs')(
       if (m === 'fields' && goal === 'road1' && !process.env.QUICK && !s.visited.includes('hall'))
         await visit('hall');
       if ((m.endsWith('vault') && goal === m.split('-')[0]) || goal.startsWith('priest-keeper-')) {
+        if (s.path === 'Swordsman' && s.skills.length < Math.min(16, 1 + Math.floor(s.xp / 300))) {
+          await press('p');
+          for (let j = s.skills.length; j < Math.min(16, 1 + Math.floor(s.xp / 300)); j++)
+            await click('lesson/Swordsman-' + j);
+          await press('Escape');
+        }
         await press('g');
         await rest();
         if (m.endsWith('-vault')) await shot('boss-' + goal);
-        await page.keyboard.down('j');
-        for (let i = 0; i < 85; i++) {
+        for (let i = 0; i < 130; i++) {
           if ((await modal()) || (goal.startsWith('priest-keeper-') && (await hud()).goal !== goal)) break;
+          await page.keyboard.press('j');
           if (i > 0 && i % 10 === 0) await press('g');
           if (i % 6 === 0 && s.companion) await press('r');
           if (i % 6 === 0 && s.flags.captive) await press('3');
@@ -166,7 +175,6 @@ require('./browser.cjs')(
           if (i === 10 || i === 20) await press('f');
           await delay(105);
         }
-        await page.keyboard.up('j');
         if (goal.startsWith('priest-keeper-')) continue;
         assert.ok((await state()).flags[goal], 'boss defeated ' + goal);
         await close();

@@ -20,7 +20,7 @@ function pack(name, prefix, xs, ys, height, threshold) {
         heightInSheet = y1 - y0;
       const mask = new Uint8Array(width * heightInSheet);
       const snowRoof = name === 'buildings' && index === 10;
-      const matte = ['props', 'hero', 'buildings'].includes(name);
+      const matte = ['props', 'hero', 'buildings', 'stride', 'diagonal'].includes(name);
       const pending = [];
       const cut = (n) => {
         if (!mask[n]) return;
@@ -95,7 +95,7 @@ function pack(name, prefix, xs, ys, height, threshold) {
         }
       // Resampling can expose isolated light pixels that were behind a
       // subpixel outline in the source. Trim them on the final pixel grid.
-      if (matte || name === 'armory') {
+      if (matte || name === 'armory' || name === 'armor') {
         const data = sprite.data;
         const visit = (n, fn) => {
           if (n % w) fn(n - 1);
@@ -121,6 +121,27 @@ function pack(name, prefix, xs, ys, height, threshold) {
         }
         while (pending.length) visit(pending.pop(), trim);
       }
+      // Use the same chestnut ramp as Kael's cardinal walk cycle.
+      if (name === 'stride' || name === 'diagonal') {
+        const ramp = [
+          [30, 17, 26],
+          [52, 29, 52],
+          [83, 48, 58],
+          [116, 65, 62],
+          [146, 81, 70],
+          [177, 108, 83],
+        ];
+        for (let i = 0; i < Math.floor(h * 0.46) * w * 4; i += 4) {
+          const [red, green, blue, alpha] = sprite.data.subarray(i, i + 4);
+          if (!alpha || red > 200 || green > 123 || blue > 128 || blue > red + 16 || red > green * 2.9 + 12)
+            continue;
+          const shade = red - (name === 'stride' ? 12 : 19);
+          sprite.data.set(
+            ramp.reduce((a, b) => (Math.abs(a[0] - shade) < Math.abs(b[0] - shade) ? a : b)),
+            i,
+          );
+        }
+      }
       fs.writeFileSync('public/assets/' + name + '/' + prefix + index++ + '.png', PNG.sync.write(sprite));
     }
   }
@@ -130,10 +151,13 @@ pack('flora', 't', [0, 286, 565, 837, 1109, 1402], [0, 280, 556, 835, 1122], 96,
 pack('props', 'p', [0, 229, 459, 687, 907, 1134, 1374], [0, 221, 466, 702, 940, 1145], 64, 225);
 pack('cast', 'c', [0, 234, 453, 681, 904, 1135, 1374], [0, 231, 462, 684, 894, 1145], 80, 145);
 pack('hero', 'h', [0, 320, 625, 924, 1254], [0, 318, 618, 925, 1254], 48, 222);
+pack('stride', 'vdiag', [0, 297, 594, 890, 1187], [0, 331, 663, 994, 1326], 64, 211);
+pack('diagonal', 'attack', [0, 280, 561, 841, 1122], [0, 280, 560, 841, 1121, 1402], 64, 211);
 pack('strike', 'u', [0, 400, 842, 1254], [0, 320, 620, 930, 1254], 64, 180);
 pack('hammer', 'f', [0, 400, 842, 1254], [0, 392, 828, 1254], 64, 180);
 pack('dagger', 'k', [0, 400, 842, 1254], [0, 408, 810, 1254], 64, 180);
 pack('weapons', 'i', [0, 245, 489, 748, 1000, 1254], [0, 248, 503, 735, 981, 1254], 48, 200);
+pack('armor', 'g', [0, 280, 561, 841, 1122], [0, 280, 560, 841, 1121, 1402], 48, 200);
 pack('armory', 'j', [0, 445, 887, 1331, 1774], [0, 439, 887], 48, 200);
 pack('motion', 'd', [0, 322, 640, 972], [0, 374, 665, 971, 1285, 1619], 64, 180);
 pack('opened', 'o', [0, 1330], [0, 1182], 64, 180);
