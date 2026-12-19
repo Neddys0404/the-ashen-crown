@@ -13,7 +13,6 @@ require('./browser.cjs')(async ({ page, shot, press, click, wait, state, modal, 
   };
   const walk = async (id) => {
     await press('m');
-    await click('open/local');
     await click('walk/' + id);
     await wait(
       (id) =>
@@ -62,7 +61,6 @@ require('./browser.cjs')(async ({ page, shot, press, click, wait, state, modal, 
   await close();
   assert.equal((await state()).map, 'fields', 'cannot skip the opening');
   await press('m');
-  await click('open/local');
   for (const id of ['crop', 'cart', 'stitch', 'tale-0-2', 'well'])
     assert.equal(await page.$('[data-act="walk/' + id + '"]'), null);
   await press('Escape');
@@ -74,7 +72,6 @@ require('./browser.cjs')(async ({ page, shot, press, click, wait, state, modal, 
   await close();
   assert.equal((await state()).flags.crop, true);
   await press('m');
-  await click('open/local');
   assert.equal(await page.$('[data-act="walk/crop"]'), null);
   await press('Escape');
   await press('Escape');

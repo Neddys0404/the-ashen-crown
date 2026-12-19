@@ -9,7 +9,6 @@ require('./browser.cjs')(async ({ page, click, press, wait, shot, state, modal, 
   await click('new');
   await close();
   await press('m');
-  await click('open/local');
   assert.equal(await page.$('[data-act="walk/tale-0-2"]'), null);
   await shot('local-map');
   await press('Escape');
@@ -28,7 +27,6 @@ require('./browser.cjs')(async ({ page, click, press, wait, shot, state, modal, 
     if (n !== 5) await close();
     if (n === 1 || n === 3) {
       await press('m');
-      await click('open/local');
       const next = n === 1 ? 'tale-0-1' : 'tale-0-2';
       assert.ok(await page.$('[data-act="walk/' + next + '"]'), 'revealed ' + next);
       if (n === 1) assert.equal(await page.$('[data-act="walk/mill-stair"]'), null);

@@ -2,7 +2,6 @@
 require('./browser.cjs')(async ({ page, shot, press, click, wait, state, modal, close, delay, assert }) => {
   const walk = async (id) => {
     await press('m');
-    await click('open/local');
     await click('walk/' + id);
     await wait(
       (id) =>
@@ -21,7 +20,6 @@ require('./browser.cjs')(async ({ page, shot, press, click, wait, state, modal, 
   await click('slot/1');
   await use('exit');
   await press('m');
-  await click('open/local');
   assert.equal(await page.$('[data-act="walk/door-priest"]'), null, 'altar stays hidden before its quest');
   await press('Escape');
   await walk('door-court');
@@ -72,7 +70,6 @@ require('./browser.cjs')(async ({ page, shot, press, click, wait, state, modal, 
   }
   await use('ranger');
   await press('m');
-  await click('open/local');
   const chart = await page.$eval('.chart', (el) => el.getBoundingClientRect().toJSON());
   await page.mouse.click(chart.x + (chart.width * 12.5) / 88, chart.y + (chart.height * 36.5) / 62);
   await delay(180);

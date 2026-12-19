@@ -23,6 +23,7 @@ async function run() {
     );
     const result = await page.evaluate(async () => {
       const { world, visibleRoads } = await import('/src/game/world.ts');
+      const { paintChart } = await import('/src/game/atlas.ts');
       const { Paint } = await import('/src/game/paint.ts');
       const { Adventure } = await import('/src/game/adventure.ts');
       const { story } = await import('/src/game/story.ts');
@@ -35,6 +36,11 @@ async function run() {
           cast: ['c', 30],
           landmarks: ['l', 16],
           hero: ['h', 16],
+          dagger: ['k', 9],
+          strike: ['u', 12],
+          motion: ['d', 15],
+          hammer: ['f', 9],
+          opened: ['o', 1],
           villagers: ['v', 16],
           watch: ['w', 16],
           travellers: ['a', 16],
@@ -74,6 +80,45 @@ async function run() {
           await window.capture(name, canvas.toDataURL());
         };
         await capture(m.id, s.x, s.y);
+        const chart = document.createElement('canvas');
+        paintChart(chart, paint, m);
+        if (!chart.width || chart.width * m.h !== chart.height * m.w) throw Error('Distorted map ' + m.id);
+        if (m.id === 'fields') {
+          const seen = new Set();
+          const draw = paint.object.bind(paint);
+          paint.object = (ctx, key, ...args) => {
+            if (/^[ukfd]\d+$/.test(key)) seen.add(key);
+            draw(ctx, key, ...args);
+          };
+          for (const [n, weapon] of [
+            'star_metal_blade',
+            'rusted_knife',
+            'paladin_iron',
+            'ranger_iron',
+            'mage_iron',
+          ].entries()) {
+            s.weapon = weapon;
+            for (const [d, direction] of [0, Math.PI / 2, -Math.PI / 2, Math.PI].entries()) {
+              game.facing = direction;
+              game.cool = game.roll = 0;
+              s.stamina = 100;
+              game.swing();
+              for (const [i, t] of [0.9, 0.55, 0.18].entries()) {
+                game.attack = t * game.swingDuration;
+                if (!d && n === 0) await capture('strike-' + i, 18, 19);
+                else paint.draw(c);
+              }
+              game.dash();
+              for (const [i, t] of [0.21, 0.15, 0.09, 0.02].entries()) {
+                game.roll = t;
+                if (!d && n === 0) await capture('dash-' + i, 18, 19);
+                else paint.draw(c);
+              }
+            }
+          }
+          if (seen.size !== 45) throw Error('Expected all 45 action sprites, saw ' + [...seen]);
+          game.resetMap();
+        }
         if (m.room || m.boss) {
           rooms++;
           if (paint.back.getImageData(0, 0, 1, 1).data.slice(0, 3).some(Boolean))

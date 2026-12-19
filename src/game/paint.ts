@@ -1,3 +1,4 @@
+import { weaponPath } from './skills';
 import { interiorWalls } from './interiors';
 import { highGround, tunnel } from './terrain';
 import { visibleRoads, solid, rand, water, river, bridge, dist, type Area, type Prop } from './world';
@@ -79,7 +80,7 @@ export class Paint {
   ) {}
   tile(c: C, t: number, x: number, y: number, w = 24, h = 24) {
     c.drawImage(
-      this.image('tile' + this.game.map.region),
+      this.image('tile' + this.terrainRegion),
       t * 24,
       0,
       24,
@@ -201,7 +202,9 @@ export class Paint {
       }
     }
   }
+  private terrainRegion = 0;
   ground(m: Area) {
+    this.terrainRegion = m.region;
     const width = m.w * T,
       height = m.h * T,
       i = m.region,
@@ -702,24 +705,76 @@ export class Paint {
           (((skin - 1) % 4) * 4 + (moving ? Math.floor(t * (ally ? 10 : 7)) % 4 : 1))
         : k;
       const breath = resident && !moving && Math.sin(t * 2.7 + a.x) > 0.55 ? 1 : 0;
-      this.object(
-        c,
-        frame,
-        x,
-        y - (moving ? Math.abs(Math.round(Math.sin(t * 16) * 3)) : 0),
-        h + breath,
-        ally ? g.allyLeft : !!a.left,
-        hidden ? 0.45 : a.kind === 'loot' && a.id && s.flags[a.id] ? 0.45 : 1,
-        hero && g.roll
-          ? g.roll * 29
-          : hero && g.attack
-            ? Math.sin(g.attack * 13) * 0.18
-            : tree && !a.inset
-              ? Math.sin(t * 1.5 + x) * 0.012
-              : moving
-                ? Math.sin(t * 16) * 0.055
-                : 0,
-      );
+      if (hero && (g.roll || g.attack)) {
+        const facing = g.roll ? g.facing : g.swingFacing;
+        const side = Math.abs(Math.sin(facing)) < 0.707;
+        const dir = side ? 0 : Math.sin(facing) > 0 ? 1 : 2;
+        const flip = side && Math.cos(facing) < 0;
+        const path = weaponPath(s);
+        const progress = g.roll ? 0 : 1 - g.attack / g.swingDuration;
+        // Anchor each cropped cel at the planted foot, even when the weapon
+        // extends far beyond the body or the scarf trails behind Kael.
+        if (g.roll) {
+          const step = g.roll > 0.18 ? 0 : g.roll > 0.115 ? 1 : g.roll > 0.045 ? 2 : 3;
+          const id = step === 2 ? 'u' + (9 + dir) : 'd' + ([0, 3, 0, 6][step] + dir);
+          this.object(
+            c,
+            id,
+            x + (side ? (flip ? 1 : -1) * [2, 4, 5, 1][step] : 0),
+            y - (step === 1 ? 2 : 0),
+            [31, 26, side ? 28 : 32, 31][step],
+            flip,
+          );
+        } else if (path === 'Mage' || path === 'Ranger') {
+          this.object(
+            c,
+            'd' + ((path === 'Mage' ? 12 : 9) + dir),
+            x + (side ? (flip ? -1 : 1) * 4 : 0),
+            y - Math.round(Math.sin(progress * pi) * 3),
+            35,
+            flip,
+          );
+        } else {
+          const hammer = path === 'Paladin',
+            dagger = path === 'Rogue';
+          const stage = progress < 0.29 ? 0 : progress < 0.68 ? 1 : 2;
+          const idx = dir * 3 + stage;
+          const dx = (
+            dagger
+              ? [-3, 9, 5, -2, 0, -2, 2, 2, 4]
+              : hammer
+                ? [-5, 10, 9, 0, 7, 0, -1, 8, 5]
+                : [-3, 11, 5, -3, 0, 2, -3, 0, 4]
+          )[idx];
+          const height = (
+            dagger
+              ? [35, 32, 29, 35, 35, 35, 35, 38, 35]
+              : hammer
+                ? [44, 35, 36, 47, 35, 38, 46, 35, 35]
+                : [38, 35, 35, 37, 37, 37, 36, 40, 35]
+          )[idx];
+          this.object(
+            c,
+            (hammer ? 'f' : dagger ? 'k' : 'u') + idx,
+            x + (flip ? -dx : dx),
+            y + (dir === 1 && stage !== 0 ? 2 : 0),
+            height,
+            flip,
+          );
+        }
+      } else if (a.kind === 'loot' && a.id && s.flags[a.id]) {
+        this.object(c, 'o0', x, y, 31);
+      } else
+        this.object(
+          c,
+          frame,
+          x,
+          y - (moving ? Math.abs(Math.round(Math.sin(t * 16) * 3)) : 0),
+          h + breath,
+          ally ? g.allyLeft : !!a.left,
+          hidden ? 0.45 : 1,
+          tree && !a.inset ? Math.sin(t * 1.5 + x) * 0.012 : moving ? Math.sin(t * 16) * 0.055 : 0,
+        );
       if (a.enemy && a.enemy.hp < a.enemy.max) {
         rect(c, x - 15, y - h - 6, 30, 4, '#201528');
         rect(c, x - 14, y - h - 5, (28 * a.enemy.hp) / a.enemy.max, 2, '#ff6857');
@@ -751,24 +806,24 @@ export class Paint {
         y = Y(f) - 9,
         p = 1 - f.life / f.duration,
         r = f.r * T;
-      if (f.kind === 'slash' || f.kind === 'heavy') {
-        const a = f.angle - 1.3 + p * 2.6;
-        ring(c, x, y, r * 0.79, '#fff7ba', 4, a - 0.8, a + 0.45);
-        ring(c, x, y, r * 0.93, '#ffeeaf', 2, a - 0.55, a + 0.3);
-        c.beginPath();
-        c.moveTo(x, y);
-        c.lineTo(x + Math.cos(a) * r * 0.88, y + Math.sin(a) * r * 0.88);
-        c.strokeStyle = '#eefaff';
-        c.lineWidth = 3;
-        c.stroke();
-      } else {
-        const color = f.kind === 'fire' ? '#ff9350' : f.kind === 'shadow' ? '#d99cff' : '#fff8cf';
-        ring(c, x, y, p * r, color, 2);
-        for (let i = 0; i < 12; i++)
-          rect(c, x + Math.cos(i * 1.57 + i) * p * r, y + Math.sin(i * 2.57) * p * r, 3, 3, color);
-      }
+      const color = f.kind === 'fire' ? '#ff9350' : f.kind === 'shadow' ? '#d99cff' : '#fff8cf';
+      ring(c, x, y, p * r, color, 2);
+      for (let i = 0; i < 12; i++)
+        rect(c, x + Math.cos(i * 1.57 + i) * p * r, y + Math.sin(i * 2.57) * p * r, 3, 3, color);
     }
     for (let b of g.shots) {
+      if (b.arrow) {
+        c.save();
+        c.translate(X(b), Y(b) - 10);
+        c.rotate(Math.atan2(b.dy, b.dx));
+        rect(c, -8, -1, 16, 3, '#361f25');
+        rect(c, -7, 0, 13, 1, '#e8b46d');
+        rect(c, 5, -2, 3, 5, '#c2e2f2');
+        rect(c, 8, -1, 2, 3, '#e9faff');
+        rect(c, -8, -2, 4, 5, '#bd4742');
+        c.restore();
+        continue;
+      }
       glow(c, X(b), Y(b) - 6, 12, b.enemy ? '#ff3315' : '#e196ff');
       oval(c, X(b), Y(b) - 6, 4, 4, b.enemy ? '#fc4624' : '#c896ff');
       oval(c, X(b), Y(b) - 6, 2, 2, '#fffad2');

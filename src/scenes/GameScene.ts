@@ -18,6 +18,11 @@ export class GameScene extends Phaser.Scene {
       ['props', 'p', 30],
       ['cast', 'c', 30],
       ['hero', 'h', 16],
+      ['dagger', 'k', 9],
+      ['strike', 'u', 12],
+      ['motion', 'd', 15],
+      ['hammer', 'f', 9],
+      ['opened', 'o', 1],
       ['villagers', 'v', 16],
       ['watch', 'w', 16],
       ['beasts', 'z', 16],
@@ -34,7 +39,7 @@ export class GameScene extends Phaser.Scene {
     this.frame = this.textures.createCanvas('viewport', 640, 360)!;
     this.add.image(0, 0, 'viewport').setOrigin(0);
     this.renderer2d = new Paint(this.play, (k) => this.textures.get(k).getSourceImage() as HTMLImageElement);
-    this.ui = new Interface(this.play);
+    this.ui = new Interface(this.play, this.renderer2d);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (this.play.panel) return;
       const s = this.play.s,

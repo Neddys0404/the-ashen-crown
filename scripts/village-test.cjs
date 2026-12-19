@@ -31,7 +31,6 @@ require('./browser.cjs')(async ({ page, shot, press, click, wait, close, assert,
   await click('new');
   await close();
   await press('m');
-  await click('open/local');
   await click('walk/stone0');
   await wait(() => document.querySelector('#hud').dataset.walking === 'false');
   assert.equal(await page.$eval('#hud', (el) => el.dataset.near), 'stone0');

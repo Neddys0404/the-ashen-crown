@@ -4,6 +4,10 @@ Captured in Chromium at 1280 × 720, with terrain details shown at the native 64
 
 [Turnip garden](turnip-garden.png) · [Villagers on their rounds](village-walk.png) · [Local map](local-map.png) · [Local stories](local-tales.png) · [Bea’s decision](seed-choice.png)
 
+## Combat, crafting and maps
+
+[Skills](skills.png) · [Weapon patterns](forge.png) · [Opened chest](open-chest.png) · [Sword strike](strike-1.png) · [Dash](dash-2.png) · [World routes](atlas.png) · [Map bought from a merchant](charted.png)
+
 ## Terrain and discovery
 
 [Reedbank before the lantern](mill-before.png) · [Cistern revealed](mill-after.png) · [Cliff stairs](terrace.png) · [District road](district-road.png) · [Temple entrance](temple-approach.png) · [Buried Grove walls](buried-grove.png)

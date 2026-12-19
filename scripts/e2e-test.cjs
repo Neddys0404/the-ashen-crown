@@ -15,7 +15,6 @@ require('./browser.cjs')(
     };
     async function walk(id) {
       await press('m');
-      await click('open/local');
       await click('walk/' + id);
       await rest();
       assert.equal((await hud()).near, id, 'walk to ' + id);

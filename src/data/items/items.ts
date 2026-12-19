@@ -1,8 +1,11 @@
+import { supplies } from './forge';
 import { Item } from '../../systems/inventory/InventorySystem';
 
 export const items: { [key: string]: Item } = {
+  ...supplies,
   'rusted_knife': {
     id: 'rusted_knife',
+    icon: '/assets/armory/j7.png',
     name: 'Rusted Knife',
     description: 'A worn, dull blade. Better than nothing.',
     type: 'weapon',

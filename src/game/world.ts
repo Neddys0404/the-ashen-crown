@@ -1606,6 +1606,19 @@ export function nearest(m: Area, p: Point, s?: Run): Point {
 }
 regions.forEach((id) => landscape(world[id]));
 districts.forEach(([id]) => landscape(world[id]));
+// The palace patrol keeps the village watch trophy obtainable after the escape.
+palace.foes.push({
+  id: 'palace-inquisitor',
+  name: 'Inquisitor',
+  skin: 12,
+  ...nearest(palace, { x: 58, y: 37 }),
+});
+palace.foes.push({
+  id: 'palace-oathkeeper',
+  name: 'Oathkeeper',
+  skin: 22,
+  ...nearest(palace, { x: 62, y: 46 }),
+});
 export function route(m: Area, start: Point, end: Point, s?: Run, radius = 0) {
   const first = { x: Math.round(start.x), y: Math.round(start.y) };
   const queue = [first],

@@ -470,66 +470,384 @@ kbd {
 .journal .panel {
   width: 55cqw;
 }
-.survey {
+#overlay:is(.skills, .local, .forge) .panel {
+  padding: 1.35cqw 2.2cqw;
+  max-width: 91cqw;
+}
+#overlay.local .panel {
+  width: 84cqw;
+}
+.local h2 {
+  display: none;
+}
+.mapNav,
+.branches,
+.survey,
+.legendHead,
+.trees header {
   display: flex;
   align-items: center;
-  gap: 1.25cqw;
-  margin: 1cqw 0;
+  justify-content: center;
+  gap: 1cqw;
+}
+.mapNav {
+  margin: 0.65cqw auto 1.1cqw;
+}
+.mapNav select {
+  appearance: auto;
+  background: #252131;
+  color: #ffe2a2;
+  border: 1px solid #8e6f4b;
+  padding: 0.34cqw 1.1cqw;
+  font:
+    700 1.6cqw 'Alegreya',
+    serif;
+  min-width: 26cqw;
+  text-align: center;
+  cursor: pointer;
+}
+.panel .mapNav button {
+  width: auto;
+  min-width: 12cqw;
+  margin: 0;
+}
+.survey {
+  gap: 1.6cqw;
+  margin: 0 auto 0.8cqw;
 }
 .chart {
   position: relative;
-  width: 40cqw;
-  box-shadow: 0 0 0 0.18cqw #ab865c;
+  box-shadow:
+    0 0 0 0.15cqw #c59e68,
+    0 0 0 0.38cqw #211a22;
+  background: #070811;
+  flex-shrink: 0;
 }
-.chart svg {
-  display: block;
-  width: 100%;
-  max-height: 34cqw;
+.chart canvas {
+  cursor: crosshair;
+  image-rendering: auto;
+  filter: sepia(0.15) saturate(1.05) brightness(1.08);
+}
+.chart:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 2cqw #1e0d1b94;
+  pointer-events: none;
+}
+.panel button.pin,
+.chart i,
+.locations b {
+  border-radius: 25% 25% 50% 50%;
+  background: #fff1ca;
+  color: #26182a;
+  border: 0.12cqw solid #3d2230;
+  font:
+    bold 1cqw/1.3cqw 'Alegreya',
+    serif;
+  width: 1.42cqw;
+  height: 1.55cqw;
+  text-align: center;
+  flex-shrink: 0;
 }
 .panel button.pin,
 .chart i {
   position: absolute;
-  transform: translate(-50%, -50%);
-  width: 1.45cqw;
-  height: 1.45cqw;
+  transform: translate(-50%, -65%);
   min-width: 0;
   padding: 0;
   margin: 0;
-  border-radius: 50%;
-  border: 0.1cqw solid #382535;
-  color: #211727;
-  font-size: 0.98cqw;
-  line-height: 1cqw;
+  z-index: 1;
+  box-shadow: 0 0.12cqw 0.1cqw #1a122595;
 }
-.panel button.pin:hover {
-  z-index: 3;
-  scale: 1.2;
-  color: #080510;
-  border-color: white;
+.panel .pin.goal,
+.locations b.goal {
+  background: #ffbd38;
+}
+.panel .pin.story,
+.locations b.story {
+  background: #88eef8;
+}
+.panel .pin.stone,
+.locations b.stone {
+  background: #a7aeff;
+}
+.panel .pin.lit,
+.panel .pin:enabled:hover {
+  background: #722936;
+  color: white;
+  z-index: 5;
+  transform: translate(-50%, -65%) scale(1.45);
+  border-color: #ffdd79;
 }
 .chart i {
-  width: 1cqw;
-  height: 1cqw;
-  background: white;
+  width: 2.35cqw;
+  height: 2.35cqw;
+  transform: translate(-50%, -123%);
   pointer-events: none;
-  border-radius: 0;
-  transform: translate(-50%, -50%) rotate(45deg);
-  box-shadow: 0 0 0 0.18cqw #b33048;
+  background: #982e2f;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0.14cqw #ffe788;
+  display: grid;
+  place-items: center;
+  z-index: 4;
+}
+.chart i:after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  border: 0.58cqw solid transparent;
+  border-top: 0.85cqw solid #ffdf6f;
+}
+.chart i img {
+  height: 2cqw;
+}
+.legend {
+  width: 25cqw;
+  flex-shrink: 0;
+}
+.legendHead {
+  font: 700 1.45cqw Cinzel;
+  color: #ffe7a9;
+  margin-bottom: 0.6cqw;
 }
 .locations {
-  width: 22.5cqw;
-  height: 32cqw;
+  max-height: 32cqw;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ad8964 #201928;
   padding: 0 0.4cqw;
 }
 .panel .locations button {
-  font-size: 1.23cqw;
+  font-size: 1.18cqw;
   text-align: left;
   min-width: 0;
+  padding: 0.35cqw 0.6cqw;
+  display: flex;
+  align-items: center;
+  gap: 0.6cqw;
+  border: 0;
+  border-bottom: 1px solid #55404a;
+  background: transparent;
+  margin: 0;
+}
+.panel .locations .lit {
+  background: #513841;
 }
 .panel .locations small {
-  display: inline;
+  margin: 0 0 0 auto;
+  font-size: 1cqw;
 }
-.chart svg {
-  cursor: crosshair;
+#overlay:is(.local, .skills, .forge) .panel button[data-act='close'] {
+  margin-top: 0.4cqw;
+}
+.trees {
+  display: grid;
+  gap: 0.54cqw;
+  width: 84cqw;
+  margin: 0.75cqw 0;
+}
+.trees article {
+  display: grid;
+  grid-template-columns: 13cqw 17cqw 32cqw 19cqw;
+  align-items: center;
+  justify-content: space-between;
+}
+.trees header {
+  color: #ffd797;
+  font: 700 1.2cqw Cinzel;
+  gap: 0.4cqw;
+  justify-content: flex-start;
+}
+.trees img {
+  height: 3.8cqw;
+  width: 4.3cqw;
+  object-fit: contain;
+}
+.trees button,
+.panel .branches button,
+.panel .recipes button {
+  min-width: 0;
+  margin: 0;
+}
+.panel .trees button {
+  border-color: #dba465;
+  min-width: 0;
+  height: 5.2cqw;
+  padding: 0.3cqw 0.6cqw;
+  margin: 0;
+  font-weight: 700;
+}
+.panel .trees button small,
+.panel .recipes button small {
+  font-size: 1.05cqw;
+  line-height: 1.15;
+}
+.panel .trees button:disabled,
+.recipes button:disabled {
+  border-color: #514456;
+  color: #c6b9bd;
+}
+.panel :is(.trees, .recipes) button:disabled small {
+  color: #b6a6ad;
+}
+.panel .learned button:disabled {
+  background: #183439;
+  border-color: #6fceb4;
+  color: #a5f7d2;
+}
+.panel .learned button small {
+  color: #b0d7d6;
+}
+.forks {
+  position: relative;
+  display: grid;
+  gap: 0.34cqw;
+  padding: 0 1.45cqw;
+}
+.panel .forks button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4cqw;
+  height: 3.25cqw;
+}
+.panel .forks button small {
+  margin: 0;
+  max-width: 18cqw;
+}
+.forks:before,
+.forks:after {
+  content: '';
+  position: absolute;
+  top: 25%;
+  height: 50%;
+  width: 1.45cqw;
+  border: 1px solid #a58c68;
+}
+.forks:before {
+  left: 0;
+  border-right: 0;
+}
+.forks:after {
+  right: 0;
+  border-left: 0;
+}
+.trees article > div:not(.forks) {
+  position: relative;
+}
+.trees header + div:after,
+.trees article > div:last-child:before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 1cqw;
+  height: 1px;
+  background: #a58c68;
+}
+.trees header + div:after {
+  left: 100%;
+}
+.trees article > div:last-child:before {
+  right: 100%;
+}
+.branches button:disabled {
+  background: #493336;
+  color: #ffe2a6;
+  border-color: #efbe6d;
+}
+.recipes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55cqw;
+  margin: 1cqw auto;
+  width: 70cqw;
+}
+.recipes section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45cqw;
+}
+.recipes section > div:first-child {
+  position: relative;
+  margin-bottom: 0.54cqw;
+}
+.recipes section > div:first-child:after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  height: 1cqw;
+  width: 1px;
+  background: #b28957;
+}
+.recipes section:first-child > div:first-child:before {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  width: 0.55cqw;
+  height: 1px;
+  background: #b28957;
+}
+.panel .recipes button {
+  height: 100%;
+}
+.panel .recipes .legendary button {
+  border-color: #d99c45;
+  color: #f4c478;
+  background: #382833;
+}
+.panel .recipes .rare button {
+  border-color: #766694;
+  color: #dacaef;
+}
+.panel .recipes button:enabled {
+  border-color: #8ee5be;
+  color: #a0efce;
+  background: #193738;
+}
+.panel .recipes button:enabled:hover {
+  background: #275350;
+}
+#overlay:is(.skills, .forge) h2 {
+  margin: 0 auto 0.35cqw;
+  font-size: 2.25cqw;
+}
+.weaponArt {
+  height: 3.1cqw;
+  max-width: 4.1cqw;
+  object-fit: contain;
+  float: left;
+  margin: 0.12cqw 0.35cqw 0 0;
+}
+.panel .recipes button {
+  padding: 0.48cqw 0.8cqw;
+}
+.panel .recipes button small {
+  margin: 0.13cqw 0;
+}
+.panel .recipes .legendary button:enabled {
+  color: #ffe49d;
+}
+#overlay.forge .panel {
+  width: 76cqw;
+}
+#overlay.forge p {
+  margin: 0.5cqw auto;
+}
+#overlay.forge .recipes {
+  margin: 0.6cqw auto;
+}
+
+#overlay.forge .recipes button:enabled {
+  box-shadow: inset 0 0 0.5cqw #76eeb532;
+}
+.chart i.below {
+  transform: translate(-50%, 30%);
+}
+.chart i.below:after {
+  top: auto;
+  bottom: 100%;
+  transform: rotate(180deg);
 }

@@ -95,7 +95,7 @@ function pack(name, prefix, xs, ys, height, threshold) {
         }
       // Resampling can expose isolated light pixels that were behind a
       // subpixel outline in the source. Trim them on the final pixel grid.
-      if (matte) {
+      if (matte || name === 'armory') {
         const data = sprite.data;
         const visit = (n, fn) => {
           if (n % w) fn(n - 1);
@@ -130,6 +130,13 @@ pack('flora', 't', [0, 286, 565, 837, 1109, 1402], [0, 280, 556, 835, 1122], 96,
 pack('props', 'p', [0, 229, 459, 687, 907, 1134, 1374], [0, 221, 466, 702, 940, 1145], 64, 225);
 pack('cast', 'c', [0, 234, 453, 681, 904, 1135, 1374], [0, 231, 462, 684, 894, 1145], 80, 145);
 pack('hero', 'h', [0, 320, 625, 924, 1254], [0, 318, 618, 925, 1254], 48, 222);
+pack('strike', 'u', [0, 400, 842, 1254], [0, 320, 620, 930, 1254], 64, 180);
+pack('hammer', 'f', [0, 400, 842, 1254], [0, 392, 828, 1254], 64, 180);
+pack('dagger', 'k', [0, 400, 842, 1254], [0, 408, 810, 1254], 64, 180);
+pack('weapons', 'i', [0, 245, 489, 748, 1000, 1254], [0, 248, 503, 735, 981, 1254], 48, 200);
+pack('armory', 'j', [0, 445, 887, 1331, 1774], [0, 439, 887], 48, 200);
+pack('motion', 'd', [0, 322, 640, 972], [0, 374, 665, 971, 1285, 1619], 64, 180);
+pack('opened', 'o', [0, 1330], [0, 1182], 64, 180);
 const quarters = [0, 313, 627, 940, 1254];
 pack('landmarks', 'l', quarters, quarters, 112, 210);
 for (const [name, prefix] of [

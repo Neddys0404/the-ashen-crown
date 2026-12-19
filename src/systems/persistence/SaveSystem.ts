@@ -1,3 +1,4 @@
+import { recipes } from '../../data/items/forge';
 import { story, seals, original } from '../../game/story';
 import { items } from '../../data/items/items';
 export type Point = { x: number; y: number };
@@ -15,6 +16,9 @@ export function fresh() {
     flags: {} as Record<string, boolean>,
     seen: {} as Record<string, number>,
     visited: ['fields'],
+    charted: [] as string[],
+    skills: [] as string[],
+    respawn: {} as Record<string, number>,
     stones: [] as string[],
     hp: 100,
     stamina: 100,
@@ -38,7 +42,7 @@ export function fresh() {
 }
 export type Run = ReturnType<typeof fresh>;
 export const level = (s: Run) => 1 + Math.floor(s.xp / 300);
-export const maxHP = (s: Run) => 90 + level(s) * 10;
+export const maxHP = (s: Run) => 90 + level(s) * 10 + (s.skills.includes('Paladin-0') ? 20 : 0);
 export const tier = (s: Run) => seals.filter((id) => s.flags[id]).length;
 const key = (slot: number) => 'ashen-crown-save-slot-' + slot;
 export function save(s: Run, slot = 0) {
@@ -84,11 +88,22 @@ export function load(slot: number): Run | null {
       !Array.isArray(data.visited)
     )
       return null;
+    if (
+      (data.skills !== undefined && !Array.isArray(data.skills)) ||
+      (data.charted !== undefined && !Array.isArray(data.charted)) ||
+      (data.respawn !== undefined && (!data.respawn || typeof data.respawn !== 'object'))
+    )
+      return null;
     if (data.version === 2) {
       // Resume at the same original milestone, preserving partially fulfilled tasks.
       data.step = data.step === original.length ? story.length : story.indexOf(original[data.step]);
       data.version = 3;
     }
+    // Credit trophies for permanent victories in saves made before the forge.
+    if (!data.respawn)
+      for (const r of Object.values(recipes)) {
+        if (r.boss && data.flags[r.boss]) data.bag[r.material!] = 1;
+      }
     return { ...fresh(), ...data };
   } catch {
     return null;
